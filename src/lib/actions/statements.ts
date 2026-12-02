@@ -9,6 +9,7 @@ import { isGroupMember } from "@/lib/groups";
 import { notifyGroup } from "@/lib/notifications";
 import { nameForOthers } from "@/lib/users";
 import { SPLIT_EQUAL } from "@/lib/constants";
+import { formatDate } from "@/lib/format";
 import { cleanText, isValidAmount, isValidDateISO } from "@/lib/validate";
 import { statementsEnabled } from "@/lib/features";
 import { BANK_LABEL, fileStatementShell, saveCardStatement, validateSaveInput, type SaveStatementInput } from "@/lib/cards";
@@ -396,10 +397,14 @@ function cleanIds(ids: unknown): number[] | null {
   return out.length > MAX_SORT ? null : out;
 }
 
+/** A line held back because it may already be an expense on record. */
+type Choice = { lineId: number; how: "exact" | "likely"; existing: DuplicateView["existing"] };
+
 /**
  * Makes statement lines expenses in Personal or a group, paid by you and
- * split equally. A line that looks like an expense already on record is
- * not added unless it is in `force`; it comes back in `needsChoice`.
+ * split equally. A line that looks like an expense already on record comes
+ * back in `needsChoice` instead. `force` adds it anyway, but only for a
+ * likely match: an exact one (made from this very row) is never added again.
  */
 export async function addLinesAction(input: {
   lineIds: number[];
@@ -407,7 +412,7 @@ export async function addLinesAction(input: {
   categories: Record<number, string>;
   force?: number[];
 }): Promise<
-  { ok: true; added: number; needsChoice: { lineId: number; existing: DuplicateView["existing"] }[] } | { ok: false; error: string }
+  { ok: true; added: number; needsChoice: Choice[] } | { ok: false; error: string }
 > {
   const who = await importer();
   if ("error" in who) return { ok: false, error: who.error };
@@ -441,7 +446,7 @@ export async function addLinesAction(input: {
     // made from another line is that line's spend, not this one's.
     const byCard = new Map<string, typeof lines>();
     for (const l of lines) byCard.set(l.cardId, [...(byCard.get(l.cardId) ?? []), l]);
-    const needsChoice: { lineId: number; existing: DuplicateView["existing"] }[] = [];
+    const needsChoice: Choice[] = [];
     for (const batch of byCard.values()) {
       const dups = await findImportDuplicates(
         email,
@@ -453,11 +458,12 @@ export async function addLinesAction(input: {
         (await prisma.statementLine.findMany({ where: { expenseId: { in: dups.map((d) => d.existing.id) } }, select: { expenseId: true } }))
           .map((t) => t.expenseId),
       );
-      // An exact match (an expense made from this very row) needs a choice
-      // too: adding it again would count the spend twice.
+      // An exact match is an expense made from this very row: it can only
+      // be linked, so `force` never adds it.
       for (const d of dups) {
         const l = batch[d.index];
-        if (!taken.has(d.existing.id) && !force.has(l.id)) needsChoice.push({ lineId: l.id, existing: d.existing });
+        if (taken.has(d.existing.id)) continue;
+        if (d.how === "exact" || !force.has(l.id)) needsChoice.push({ lineId: l.id, how: d.how, existing: d.existing });
       }
     }
     const held = new Set(needsChoice.map((n) => n.lineId));
@@ -472,18 +478,37 @@ export async function addLinesAction(input: {
       }),
     );
 
-    const createdIds = await prisma.$transaction(
+    const myGroups = (await prisma.groupMember.findMany({ where: { email }, select: { groupId: true } })).map((m) => m.groupId);
+    const { createdIds, lateExact } = await prisma.$transaction(
       async (tx) => {
         const made: number[] = [];
+        const late: Choice[] = [];
         for (let i = 0; i < toAdd.length; i++) {
           const l = toAdd[i];
-          // Hold the line first and clear any Not mine mark. A line another
-          // request added in the meantime matches nothing and is skipped.
+          // Hold the line first (a write that changes nothing). A line
+          // another request added in the meantime matches nothing and is skipped.
           const { count } = await tx.statementLine.updateMany({
             where: { id: l.id, ownerEmail: email, credit: false, expenseId: null },
-            data: { notMineFor: null },
+            data: { linked: false },
           });
           if (count === 0) continue;
+          // Checked again while the line is held: an expense made from this
+          // very row since the check above is never doubled, forced or not.
+          if (l.importKey) {
+            const twin = await tx.expense.findFirst({
+              where: {
+                importKey: l.importKey,
+                statementLine: null,
+                OR: [{ ownerEmail: email, groupId: null }, ...(myGroups.length ? [{ groupId: { in: myGroups } }] : [])],
+              },
+              select: { id: true, date: true, item: true, amount: true, group: { select: { id: true, name: true } } },
+              orderBy: { id: "asc" },
+            });
+            if (twin) {
+              late.push({ lineId: l.id, how: "exact", existing: { id: twin.id, date: formatDate(twin.date), item: twin.item, amount: twin.amount, group: twin.group } });
+              continue;
+            }
+          }
           const id = await expenseFromRow(
             tx,
             email,
@@ -493,17 +518,18 @@ export async function addLinesAction(input: {
               importKey: l.importKey, untracedRefKey: l.untracedRefKey,
             },
           );
-          await tx.statementLine.update({ where: { id: l.id }, data: { expenseId: id, linked: false } });
+          // Adding it clears any Not mine mark.
+          await tx.statementLine.update({ where: { id: l.id }, data: { expenseId: id, linked: false, notMineFor: null } });
           made.push(id);
         }
-        return made;
+        return { createdIds: made, lateExact: late };
       },
       { maxWait: 10_000, timeout: 120_000 },
     );
 
     if (groupId) await notifyAddedFromStatement(groupId, email, createdIds);
     revalidatePath("/", "layout");
-    return { ok: true, added: createdIds.length, needsChoice };
+    return { ok: true, added: createdIds.length, needsChoice: [...needsChoice, ...lateExact] };
   } catch (e) {
     console.error("addLinesAction failed", e);
     return { ok: false, error: "Could not add these rows." };
