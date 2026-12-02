@@ -5,7 +5,14 @@ import { prisma } from "./prisma";
 import { getGroupParticipants, getUserGroups } from "./groups";
 import { monthKey } from "./format";
 import { parseShares, round2, shareFor } from "./settlementMath";
-import { incomeForMonth, incomeMonthOptions, type IncomeEntry } from "./incomeMath";
+import {
+  INCOME_KINDS,
+  incomeForMonth,
+  incomeMonthOptions,
+  type IncomeEntry,
+  type IncomeItem,
+  type IncomeKind,
+} from "./incomeMath";
 
 /** Every income change for the user, oldest first. */
 export async function getIncomeHistory(email: string): Promise<IncomeEntry[]> {
@@ -30,8 +37,13 @@ export async function setMonthlyIncome(
 ): Promise<void> {
   if (fromMonth > monthKey(new Date())) throw new Error("Income cannot start in a future month.");
   const history = await getIncomeHistory(email);
+  const monthlyRows = await prisma.incomeItem.count({
+    where: { userEmail: email, kind: "regular", month: { gte: fromMonth } },
+  });
   const unchanged =
-    incomeForMonth(history, fromMonth) === amount && !history.some((h) => h.month > fromMonth);
+    incomeForMonth(history, fromMonth) === amount &&
+    !history.some((h) => h.month > fromMonth) &&
+    monthlyRows === 0;
   if (unchanged) return;
   const upsert = (month: string, value: number) =>
     prisma.userIncome.upsert({
@@ -50,9 +62,79 @@ export async function setMonthlyIncome(
   }
   await prisma.$transaction([
     prisma.userIncome.deleteMany({ where: { userEmail: email, effectiveMonth: { gt: fromMonth } } }),
+    prisma.incomeItem.deleteMany({ where: { userEmail: email, kind: "regular", month: { gte: fromMonth } } }),
     ...writes,
     upsert(fromMonth, amount),
   ]);
+}
+
+export interface IncomeItemInput {
+  month: string;
+  kind: IncomeKind;
+  amount: number;
+  note: string | null;
+}
+
+/** Every dated income entry for the user, by month then id. */
+export async function getIncomeItems(email: string): Promise<IncomeItem[]> {
+  const rows = await prisma.incomeItem.findMany({
+    where: { userEmail: email },
+    orderBy: [{ month: "asc" }, { id: "asc" }],
+    select: { id: true, month: true, kind: true, amount: true, note: true },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    month: r.month,
+    kind: (INCOME_KINDS as readonly string[]).includes(r.kind) ? (r.kind as IncomeKind) : "other",
+    amount: r.amount,
+    note: r.note,
+  }));
+}
+
+/** Adds an entry. A regular entry replaces the month's existing regular one. */
+export async function addIncomeItem(email: string, input: IncomeItemInput): Promise<void> {
+  const create = prisma.incomeItem.create({
+    data: { userEmail: email, month: input.month, kind: input.kind, amount: input.amount, note: input.note },
+  });
+  if (input.kind !== "regular") {
+    await create;
+    return;
+  }
+  await prisma.$transaction([
+    prisma.incomeItem.deleteMany({ where: { userEmail: email, month: input.month, kind: "regular" } }),
+    create,
+  ]);
+}
+
+/** Edits one of the user's entries. False when it is not theirs or is gone. */
+export async function updateIncomeItem(email: string, id: number, input: IncomeItemInput): Promise<boolean> {
+  const data = { month: input.month, kind: input.kind, amount: input.amount, note: input.note };
+  if (input.kind !== "regular") {
+    const res = await prisma.incomeItem.updateMany({ where: { id, userEmail: email }, data });
+    return res.count > 0;
+  }
+  // Making it regular: any other regular entry for the month goes first, so
+  // there is never more than one.
+  return prisma.$transaction(async (tx) => {
+    const own = await tx.incomeItem.findFirst({ where: { id, userEmail: email }, select: { id: true } });
+    if (!own) return false;
+    await tx.incomeItem.deleteMany({
+      where: { userEmail: email, month: input.month, kind: "regular", NOT: { id } },
+    });
+    const res = await tx.incomeItem.updateMany({ where: { id, userEmail: email }, data });
+    return res.count > 0;
+  });
+}
+
+/** Removes one of the user's entries. False when it is not theirs or is gone. */
+export async function deleteIncomeItem(email: string, id: number): Promise<boolean> {
+  const res = await prisma.incomeItem.deleteMany({ where: { id, userEmail: email } });
+  return res.count > 0;
+}
+
+/** Remembers the month the "any other income?" question was last answered for. */
+export async function setExtraIncomeAsked(email: string, month: string): Promise<void> {
+  await prisma.appUser.update({ where: { email }, data: { extraIncomeAsked: month } });
 }
 
 /** Records the user's answer to the income popup ("later" or "skipped"). */

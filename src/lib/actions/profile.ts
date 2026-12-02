@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { updateName } from "@/lib/users";
-import { getIncomeHistory, setMonthlyIncome } from "@/lib/income";
-import { incomeForMonth, type IncomeEntry } from "@/lib/incomeMath";
+import { getIncomeHistory, getIncomeItems, setMonthlyIncome } from "@/lib/income";
+import { incomeForMonth, type IncomeEntry, type IncomeItem } from "@/lib/incomeMath";
 import { monthKey } from "@/lib/format";
 import { cleanText, isValidMonth, parseMoney } from "@/lib/validate";
 
@@ -14,13 +14,14 @@ import { cleanText, isValidMonth, parseMoney } from "@/lib/validate";
  * are not in its HTML until the user asks to see them.
  */
 export async function revealIncomeAction(): Promise<
-  { ok: true; income: number | null; history: IncomeEntry[] } | { ok: false; error: string }
+  | { ok: true; income: number | null; history: IncomeEntry[]; items: IncomeItem[] }
+  | { ok: false; error: string }
 > {
   const session = await auth();
   const email = session?.user?.email;
   if (!email) return { ok: false, error: "Not signed in." };
-  const history = await getIncomeHistory(email);
-  return { ok: true, income: incomeForMonth(history, monthKey(new Date())), history };
+  const [history, items] = await Promise.all([getIncomeHistory(email), getIncomeItems(email)]);
+  return { ok: true, income: incomeForMonth(history, monthKey(new Date())), history, items };
 }
 
 export async function saveProfileAction(
