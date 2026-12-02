@@ -41,6 +41,7 @@ export function savingsPercent(income: number | null, spent: number): number | n
 /** Savings percent per month, for the months given; months without income are left out. */
 export function savingsByMonth(
   history: IncomeEntry[],
+  items: IncomeItem[],
   personal: { date: string; amount: number }[],
   groupShares: Record<string, number>,
   months: string[],
@@ -52,7 +53,7 @@ export function savingsByMonth(
   }
   const out: Record<string, number> = {};
   for (const m of months) {
-    const pct = savingsPercent(incomeForMonth(history, m), round2((personalBy.get(m) ?? 0) + (groupShares[m] ?? 0)));
+    const pct = savingsPercent(totalForMonth(history, items, m), round2((personalBy.get(m) ?? 0) + (groupShares[m] ?? 0)));
     if (pct !== null) out[m] = pct;
   }
   return out;

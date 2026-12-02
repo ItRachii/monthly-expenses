@@ -13,6 +13,7 @@ import {
   monthFinance,
   previousMonth,
   regularForMonth,
+  savingsByMonth,
   totalForMonth,
   type IncomeItem,
   type IncomeKind,
@@ -125,6 +126,12 @@ check("question: never asked", extraIncomeQuestion(null, true, "none", "2026-12"
 check("question: already asked", extraIncomeQuestion("2026-11", true, "none", "2026-12") === null);
 check("question: no income", extraIncomeQuestion(null, false, "none", "2026-12") === null);
 check("question: popup showing", extraIncomeQuestion(null, true, "popup", "2026-12") === null);
+
+const spentRows = [{ date: "2026-06-10", amount: 20000 }];
+const shares = { "2026-06": 5000 };
+check("savings: no entries, as today", same(savingsByMonth(h2, [], spentRows, shares, ["2026-06", "2026-07"]), { "2026-06": 50, "2026-07": 100 }));
+check("savings: with entries", same(savingsByMonth(h2, items, spentRows, shares, ["2026-06", "2026-07"]), { "2026-06": 55, "2026-07": 100 }));
+check("savings: extras only", same(savingsByMonth([], [it(1, "2026-06", "gift", 5000)], spentRows, shares, ["2026-06", "2026-07"]), { "2026-06": -400 }));
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

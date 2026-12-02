@@ -10,24 +10,25 @@ import {
 import { SETTLE_EPS } from "@/lib/settlementMath";
 import { formatINR, monthKey, monthLabel } from "@/lib/format";
 import { AddExpenseButton } from "@/components/AddExpense";
-import { getGroupSharesByMonth, getIncomeHistory } from "@/lib/income";
-import { incomeForMonth, monthFinance, savingsPercent } from "@/lib/incomeMath";
+import { getGroupSharesByMonth, getIncomeHistory, getIncomeItems } from "@/lib/income";
+import { monthFinance, savingsPercent, totalForMonth } from "@/lib/incomeMath";
 
 // Splitwise-style dashboard: overall position, one card per group with
 // per-member balances, a Personal card, and the Add-expense FAB.
 export default async function HomePage() {
   const user = await requireUser();
   const thisMonth = monthKey(new Date());
-  const [pending, balances, personal, incomeHistory, groupShares] = await Promise.all([
+  const [pending, balances, personal, incomeHistory, incomeItems, groupShares] = await Promise.all([
     getPendingInvitesForUser(user.email),
     getGroupBalancesForUser(user.email),
     getPersonalMonthSpend(user.email),
     getIncomeHistory(user.email),
+    getIncomeItems(user.email),
     getGroupSharesByMonth(user.email, thisMonth),
   ]);
   const { overall, groups } = balances;
   const month = monthFinance(
-    incomeForMonth(incomeHistory, thisMonth),
+    totalForMonth(incomeHistory, incomeItems, thisMonth),
     personal.total,
     groupShares[thisMonth] ?? 0,
   );
