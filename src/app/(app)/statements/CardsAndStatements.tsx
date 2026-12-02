@@ -13,7 +13,8 @@ import {
   statementRemovalPreviewAction,
   type RemovalPreview,
 } from "@/lib/actions/cards";
-import { CalendarIcon, CreditCardIcon, DownloadIcon } from "@/components/Icons";
+import { CreditCardIcon, DownloadIcon } from "@/components/Icons";
+import { MonthPicker } from "@/components/MonthPicker";
 import { formatINR, monthLabel } from "@/lib/format";
 import { tableDate } from "@/components/table/Table";
 
@@ -81,18 +82,9 @@ export function CardsAndStatements({ cards, counts, verdicts }: { cards: CardVie
             </button>
           ))}
         </div>
-        <label className="relative shrink-0 sm:ml-auto">
-          <span className="sr-only">Month</span>
-          <CalendarIcon className="pointer-events-none absolute left-3 top-1/2 hidden h-4 w-4 -translate-y-1/2 text-muted sm:block" />
-          <select className="select w-auto py-2 pl-3 pr-8 sm:pl-9" value={monthOk} onChange={(e) => setMonth(e.target.value)}>
-            <option value={ALL}>All months</option>
-            {months.map((m) => (
-              <option key={m} value={m}>
-                {monthLabel(m)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="shrink-0 sm:ml-auto">
+          <MonthPicker align="end" className="py-2" label="Statement month" months={months} value={monthOk} allLabel="All months" onChange={setMonth} />
+        </div>
       </div>
 
       {blocks.length === 0 ? (

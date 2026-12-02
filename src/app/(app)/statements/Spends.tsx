@@ -17,7 +17,9 @@ import { addLinesAction, clearNotMineAction, linkLineAction, markNotMineAction, 
 import { getAddSetupAction } from "@/lib/actions/expenses";
 import { Modal } from "@/components/Modal";
 import { CreditCardIcon, SearchIcon, XIcon } from "@/components/Icons";
-import { MONTH_SHORT, formatINR, monthLabel } from "@/lib/format";
+import { formatINR, monthKey, monthLabel } from "@/lib/format";
+import { MonthPicker } from "@/components/MonthPicker";
+import { monthsThrough } from "@/lib/monthGrid";
 import { DuplicatesDialog, NewCategoryDialog, type DuplicateItem } from "./parts";
 import { SpendRow } from "./SpendRow";
 import { NotMineDialog, SpendsBar } from "./SpendsBar";
@@ -53,6 +55,7 @@ export function Spends({
   statement,
   initialStatus,
   initialCard,
+  initialMonth,
   already,
   hasStatements,
   review,
@@ -70,6 +73,8 @@ export function Spends({
   statement: number | null;
   initialStatus: SpendsStatus;
   initialCard: string | null;
+  /** "MM" to open on one month of the year, from a pick in another year. */
+  initialMonth: string | null;
   /** Rows a fresh import found already on file. */
   already: number | null;
   hasStatements: boolean;
@@ -79,7 +84,7 @@ export function Spends({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<LedgerFilter>({ cardId: initialCard, month: null, status: initialStatus, kind: "all", search: "" });
+  const [filter, setFilter] = useState<LedgerFilter>({ cardId: initialCard, month: initialMonth, status: initialStatus, kind: "all", search: "" });
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   const [cats, setCats] = useState<Record<number, string>>({});
   const [open, setOpen] = useState<number | null>(null);
@@ -119,7 +124,8 @@ export function Spends({
   // Only rows on show and still Not added count as ticked.
   const selected = tickable.filter((l) => ticked.has(l.id));
   const selectedSum = selected.reduce((s, l) => s + l.amount, 0);
-  const months = useMemo(() => [...new Set(lines.map((l) => l.date.slice(5, 7)))].sort().reverse(), [lines]);
+  // The calendar offers every month of the years on file, up to this one.
+  const pickable = useMemo(() => monthsThrough(years, monthKey(new Date())), [years]);
   const groupsInData = useMemo(() => {
     const m = new Map<string, string>();
     for (const l of lines) {
@@ -154,11 +160,19 @@ export function Spends({
   }
 
   /** Reloads with a new year, or without the statement, keeping the card and status. */
-  function go(nextYear: string | null) {
+  /** A pick from the calendar: a whole year, or one month, in this year or another. */
+  function pickPeriod(v: string) {
+    const [y, m] = v.split("-");
+    if (y !== year) go(y, m ?? null);
+    else set({ month: m ?? null });
+  }
+
+  function go(nextYear: string | null, month: string | null = null) {
     const p = new URLSearchParams();
     // Spends is not the default tab once a statement exists: name it.
     p.set("tab", "spends");
     if (nextYear) p.set("year", nextYear);
+    if (month) p.set("month", month);
     if (filter.cardId) p.set("card", filter.cardId);
     if (typeof filter.status === "string" && filter.status !== "all") p.set("status", filter.status);
     const q = p.toString();
@@ -283,27 +297,17 @@ export function Spends({
               </button>
             ) : (
               <>
-                <label>
-                  <span className="sr-only">Year</span>
-                  <select className="select w-auto py-1.5" value={year} disabled={pending} onChange={(e) => go(e.target.value)}>
-                    {years.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="sr-only">Month</span>
-                  <select className="select w-auto py-1.5" value={filter.month ?? ""} onChange={(e) => set({ month: e.target.value || null })}>
-                    <option value="">All months</option>
-                    {months.map((m) => (
-                      <option key={m} value={m}>
-                        {MONTH_SHORT[Number(m) - 1]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <MonthPicker
+                  align="end"
+                  className="py-1.5"
+                  label="Period"
+                  months={pickable}
+                  years={years}
+                  value={filter.month ? `${year}-${filter.month}` : year}
+                  yearChoice
+                  disabled={pending}
+                  onChange={pickPeriod}
+                />
               </>
             )}
           </div>

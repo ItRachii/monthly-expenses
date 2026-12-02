@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangleIcon, CalendarIcon, ChevronDownIcon, DownloadIcon, PeopleIcon, PencilIcon, ReceiptIcon, TrashIcon } from "@/components/Icons";
+import { AlertTriangleIcon, ChevronDownIcon, DownloadIcon, PeopleIcon, PencilIcon, ReceiptIcon, TrashIcon } from "@/components/Icons";
 import { ActiveFilters, DateRangeHeader, FilterHeader, RowCheckbox, rangeLabel, type DateRange, SearchBox, SelectAllCheckbox, SortHeader, StatusPill, Th, sortRows, tableDate, useSort } from "@/components/table/Table";
 import { PendingFlagButton, PendingFlagNote } from "@/components/PendingFlag";
 import { type RowMotion, rowMotion, useRowPresence } from "@/components/table/useRowPresence";
@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import type { ExpenseDTO } from "@/lib/expenses";
 import { SETTLE_EPS, paidFor, payersOf, round2, shareFor } from "@/lib/settlementMath";
 import { formatINR, listNames } from "@/lib/format";
+import { MonthPicker } from "@/components/MonthPicker";
 import { deleteExpenseAction, deleteExpensesAction } from "@/lib/actions/expenses";
 import { Modal } from "@/components/Modal";
 import { EditExpenseModal } from "@/components/EditExpenseModal";
@@ -406,28 +407,18 @@ export function ExpenseFeed({
         {/* Search and the month filter share a row, on phones too. */}
         <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
           <SearchBox value={query} onChange={setQuery} placeholder="Search expenses" className="min-w-0 flex-1 sm:w-64 sm:flex-none" />
-          <label className="relative shrink-0">
-            <span className="sr-only">Month</span>
-            <CalendarIcon className="pointer-events-none absolute left-3 top-1/2 hidden h-4 w-4 -translate-y-1/2 text-muted sm:block" />
-            {/* Month names only: the toolbar already gives the count and total
-                of what is shown, and a narrow menu leaves the search room. */}
-            <select
-              className="select w-auto py-2 pl-3 pr-8 sm:pl-9"
-              value={month}
-              onChange={(e) => {
-                setMonth(e.target.value);
-                setRange(null);
-                setSelected(new Set());
-              }}
-            >
-              {months.map((m) => (
-                <option key={m} value={m}>
-                  {monthTab(m)}
-                </option>
-              ))}
-              <option value={ALL}>All months</option>
-            </select>
-          </label>
+          <MonthPicker
+            align="end"
+            className="min-w-0 py-2"
+            months={months}
+            value={month}
+            allLabel="All months"
+            onChange={(m) => {
+              setMonth(m);
+              setRange(null);
+              setSelected(new Set());
+            }}
+          />
         </div>
       </div>
 

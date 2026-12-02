@@ -14,7 +14,9 @@ import type { SaveStatementInput } from "@/lib/cards";
 import { applyKeys, lineagePayload, lineageWarnings, resolveLineage, type KnownInstalment } from "@/lib/statements/lineage";
 import { FileDropzone } from "@/components/FileDropzone";
 import { ReceiptIcon, XIcon } from "@/components/Icons";
-import { formatINR, monthLabel } from "@/lib/format";
+import { formatINR, monthKey, monthLabel } from "@/lib/format";
+import { MonthPicker } from "@/components/MonthPicker";
+import { incomeMonthOptions } from "@/lib/incomeMath";
 import { SummaryGrid, UnsupportedBankDialog } from "./parts";
 
 type Phase = "pick" | "reading" | "confirm";
@@ -356,10 +358,18 @@ export function ImportStatement({
                     </label>
                   ) : null}
                   {!parsed.period ? (
-                    <label className="block">
+                    <div>
                       <span className="label">Statement month</span>
-                      <input type="month" className="input" value={month} disabled={saving} onChange={(e) => setMonth(e.target.value)} />
-                    </label>
+                      {/* The last five years, up to this month. */}
+                      <MonthPicker
+                        label="Statement month"
+                        months={incomeMonthOptions(monthKey(new Date()), 60)}
+                        value={month}
+                        placeholder="Pick a month"
+                        disabled={saving}
+                        onChange={setMonth}
+                      />
+                    </div>
                   ) : null}
                 </div>
               </div>

@@ -84,6 +84,8 @@ export default async function StatementsPage({
   const cardParam = one(sp.card);
   const cardId = cardParam && cards.some((c) => c.id === cardParam) ? cardParam : null;
   const already = positiveInt(one(sp.already));
+  const monthParam = one(sp.month);
+  const initialMonth = monthParam && /^(0[1-9]|1[0-2])$/.test(monthParam) ? monthParam : null;
 
   // Each statement's verdict: in words on Cards & statements, and in full
   // above Spends when a statement is named.
@@ -119,7 +121,7 @@ export default async function StatementsPage({
         spends={
           <Spends
             // A new set of params is a new view: filters start from them again.
-            key={`${statement ?? ""}|${year}|${status}|${cardId ?? ""}`}
+            key={`${statement ?? ""}|${year}|${initialMonth ?? ""}|${status}|${cardId ?? ""}`}
             lines={lines}
             cards={cards.map((c) => ({ id: c.id, label: `${shortBank(c.bank)} ••${c.last4}` }))}
             groups={groups.map((g) => ({ id: g.id, name: g.name }))}
@@ -131,6 +133,7 @@ export default async function StatementsPage({
             statement={statement}
             initialStatus={status}
             initialCard={cardId}
+            initialMonth={initialMonth}
             already={already}
             hasStatements={Object.keys(statementLabels).length > 0}
             review={named}
