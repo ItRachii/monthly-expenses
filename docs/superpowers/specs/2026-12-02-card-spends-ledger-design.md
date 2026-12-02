@@ -159,7 +159,7 @@ importing it matches the old lines by the rule above. (My call.)
    to Not added.
 
 Importing the same card and month again follows the matching rule under
-Data. Expenses are never touched by a re-import.
+Data. A re-import never adds or deletes expenses.
 
 ### `/statements`: one home, three tabs
 
