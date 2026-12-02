@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteLoanAction, renameLoanAction } from "@/lib/actions/cards";
 import type { LoanView } from "@/lib/loans";
@@ -76,6 +76,19 @@ function LoanName({ loan }: { loan: LoanView }) {
   const cancelled = useRef(false);
   // Enter saves, then the blur of the disabled input must not save again.
   const inFlight = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // After a failed save the input is enabled again: put the cursor back in it.
+  useEffect(() => {
+    if (editing && !saving && error) inputRef.current?.focus();
+  }, [editing, saving, error]);
+
+  const cancel = () => {
+    cancelled.current = true;
+    setValue(loan.name);
+    setEditing(false);
+    setError(null);
+  };
 
   const save = () => {
     if (saving || inFlight.current || cancelled.current) return;
@@ -122,6 +135,7 @@ function LoanName({ loan }: { loan: LoanView }) {
   return (
     <span className="inline-block">
       <input
+        ref={inputRef}
         className="input w-56 max-w-full"
         aria-label="Loan name"
         maxLength={40}
@@ -134,13 +148,21 @@ function LoanName({ loan }: { loan: LoanView }) {
             e.preventDefault();
             save();
           } else if (e.key === "Escape") {
-            cancelled.current = true;
-            setEditing(false);
-            setError(null);
+            cancel();
           }
         }}
         onBlur={save}
       />
+      <button
+        type="button"
+        className="btn-secondary ml-2 px-3 py-1 text-xs"
+        disabled={saving}
+        // Keep focus in the input so its blur does not save before the click.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={cancel}
+      >
+        Cancel
+      </button>
       {error ? (
         <span className="alert-error mt-1 block" role="alert">
           {error}
@@ -173,7 +195,8 @@ function LoanBlock({ loan }: { loan: LoanView }) {
       </div>
       <p className="text-sm">{progress}</p>
       <p className="text-sm text-muted">
-        Paid {formatINR(p.paid.total)}: principal {formatINR(p.paid.principal)} · interest {formatINR(p.paid.interest)} · GST {formatINR(p.paid.gst)}
+        Paid {formatINR(p.paid.total)}: principal {formatINR(p.paid.principal)} · interest {formatINR(p.paid.interest)}
+        {p.paid.gst === 0 && pendingGst > 0 ? "" : ` · GST ${formatINR(p.paid.gst)}`}
       </p>
       {loan.principalOutstanding !== null || pendingGst > 0 ? (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
@@ -203,7 +226,7 @@ function LoanBlock({ loan }: { loan: LoanView }) {
               <tbody>
                 {loan.instalments.map((i) => (
                   <tr key={i.id}>
-                    <td className="font-medium">{i.instalmentNo ?? "?"}</td>
+                    <td className="font-medium">{i.instalmentNo ?? ""}</td>
                     <td className="whitespace-nowrap">
                       {dayLabel(i.date)} <span className="text-muted">({monthLabel(i.period)})</span>
                     </td>
