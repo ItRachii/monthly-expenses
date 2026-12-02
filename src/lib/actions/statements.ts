@@ -556,7 +556,7 @@ export async function linkLineAction(lineId: number, expenseId: number): Promise
 
     const exp = await prisma.expense.findUnique({
       where: { id: expenseId },
-      select: { ownerEmail: true, groupId: true, statementLine: { select: { id: true } } },
+      select: { ownerEmail: true, groupId: true, importKey: true, statementLine: { select: { id: true } } },
     });
     if (!exp) return { ok: false, error: "Expense not found." };
     // Who may link it is who may edit it: your own Personal expense, or one
@@ -564,6 +564,12 @@ export async function linkLineAction(lineId: number, expenseId: number): Promise
     const mayEdit = exp.ownerEmail ? exp.ownerEmail === email : exp.groupId !== null && (await isGroupMember(exp.groupId, email));
     if (!mayEdit) return { ok: false, error: "You cannot change that expense." };
     if (exp.statementLine) return { ok: false, error: "That expense is already linked to another row." };
+    // An expense made from another of your rows is that row's spend. Taking
+    // its key would let that row be added as a second expense.
+    if (exp.importKey) {
+      const owner = await prisma.statementLine.findFirst({ where: { ownerEmail: email, importKey: exp.importKey, id: { not: lineId } }, select: { id: true } });
+      if (owner) return { ok: false, error: "That expense already belongs to another card row." };
+    }
 
     await prisma.$transaction(async (tx) => {
       const { count } = await tx.statementLine.updateMany({
@@ -597,16 +603,25 @@ export async function takeBackLineAction(lineId: number): Promise<Result> {
   if (!Number.isInteger(lineId)) return { ok: false, error: "Row not found." };
 
   try {
-    const line = await prisma.statementLine.findFirst({ where: { id: lineId, ownerEmail: email }, select: { expenseId: true, linked: true } });
+    const line = await prisma.statementLine.findFirst({ where: { id: lineId, ownerEmail: email }, select: { expenseId: true, linked: true, importKey: true } });
     if (!line) return { ok: false, error: "Row not found." };
     if (line.expenseId === null) return { ok: false, error: "This row is not added." };
 
     if (line.linked) {
-      const { count } = await prisma.statementLine.updateMany({
-        where: { id: lineId, ownerEmail: email, expenseId: line.expenseId, linked: true },
-        data: { expenseId: null, linked: false },
+      const expenseId = line.expenseId;
+      await prisma.$transaction(async (tx) => {
+        const { count } = await tx.statementLine.updateMany({
+          where: { id: lineId, ownerEmail: email, expenseId, linked: true },
+          data: { expenseId: null, linked: false },
+        });
+        if (count === 0) throw new Refusal("This row changed. Reload and try again.");
+        // The expense forgets this row too, or the row could never be added:
+        // it would always find the expense as its exact twin. Nothing else
+        // on the expense changes.
+        if (line.importKey) {
+          await tx.expense.updateMany({ where: { id: expenseId, importKey: line.importKey }, data: { importKey: null, statementId: null } });
+        }
       });
-      if (count === 0) return { ok: false, error: "This row changed. Reload and try again." };
       revalidatePath("/", "layout");
       return { ok: true };
     }
@@ -616,6 +631,7 @@ export async function takeBackLineAction(lineId: number): Promise<Result> {
     const res = await deleteExpenseAction(line.expenseId);
     return res.ok ? { ok: true } : { ok: false, error: res.error ?? "Could not take this row back." };
   } catch (e) {
+    if (e instanceof Refusal) return { ok: false, error: e.message };
     console.error("takeBackLineAction failed", e);
     return { ok: false, error: "Could not take this row back." };
   }
