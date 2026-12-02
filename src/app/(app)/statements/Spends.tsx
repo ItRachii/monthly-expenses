@@ -20,7 +20,11 @@ import { formatINR, monthKey } from "@/lib/format";
 import { MonthPicker } from "@/components/MonthPicker";
 import { monthsThrough } from "@/lib/monthGrid";
 import { DuplicatesDialog, NewCategoryDialog, type DuplicateItem } from "./parts";
-import { SpendRow } from "./SpendRow";
+import { SpendRow, SpendTableRow } from "./SpendRow";
+import { ActiveFilters, FilterHeader, SelectAllCheckbox, SortHeader, Th, sortRows, useSort } from "@/components/table/Table";
+
+type SpendSort = "date" | "item" | "category" | "amount";
+const categoryName = (l: LedgerLine) => l.category || "Uncategorised";
 import { NotMineDialog, SpendsBar } from "./SpendsBar";
 import { StatementVerdict } from "./StatementVerdict";
 import type { StatementReview } from "@/lib/cardReviewData";
@@ -117,7 +121,25 @@ export function Spends({
 
   const destinations = useMemo(() => [{ id: "personal", name: "Personal" }, ...groups], [groups]);
   const byId = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines]);
-  const filtered = useMemo(() => filterLines(lines, filter), [lines, filter]);
+  // Sorting and the category filter work like the group expense table's.
+  const [sort, onSort] = useSort<SpendSort>({ key: "date", dir: "desc" }, ["date", "amount"]);
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const categoryOptions = useMemo(
+    () => [...new Set(lines.filter((l) => !l.credit).map(categoryName))].sort((a, b) => a.localeCompare(b)).map((c) => ({ value: c, label: c })),
+    [lines],
+  );
+  const filtered = useMemo(
+    () => filterLines(lines, filter).filter((l) => categoryFilter === null || (!l.credit && categoryName(l) === categoryFilter)),
+    [lines, filter, categoryFilter],
+  );
+  const sorted = useMemo(
+    () =>
+      sortRows(filtered, sort, (l, key) =>
+        key === "date" ? `${l.date}|${String(l.id).padStart(10, "0")}` : key === "item" ? l.description : key === "category" ? categoryName(l) : l.credit ? -l.amount : l.amount,
+      ),
+    [filtered, sort],
+  );
+  const cardLabel = useMemo(() => new Map(cards.map((c) => [c.id, c.label])), [cards]);
   const totals = useMemo(() => ledgerTotals(filtered), [filtered]);
   const tickable = useMemo(() => filtered.filter(canSelect), [filtered]);
   // Only rows on show and still Not added count as ticked.
@@ -236,6 +258,30 @@ export function Spends({
   }
 
   const allTicked = tickable.length > 0 && tickable.every((l) => ticked.has(l.id));
+  const selectAll = (on: boolean) => setTicked(on ? new Set(tickable.map((l) => l.id)) : new Set());
+  /** What a row needs, the same for the desktop table and the phone list. */
+  const rowProps = (l: LedgerLine) => ({
+    line: l,
+    loanName: l.loanKey ? loanNames[l.loanKey] ?? null : null,
+    gstReason: gstReasons[l.id] ?? null,
+    statement: statementLabels[l.statementId] ?? null,
+    ticked: ticked.has(l.id),
+    onTick: (on: boolean) =>
+      setTicked((t) => {
+        const next = new Set(t);
+        if (on) next.add(l.id);
+        else next.delete(l.id);
+        return next;
+      }),
+    open: open === l.id,
+    onToggle: () => setOpen((o) => (o === l.id ? null : l.id)),
+    category: categoryOf(l),
+    categories,
+    onCategory: (c: string) => setCats((m) => ({ ...m, [l.id]: c })),
+    pending,
+    onTakeBack: () => takeBack(l),
+    onClearMark: () => run(() => clearNotMineAction(l.id)),
+  });
   const groupValue = typeof filter.status === "object" ? filter.status.groupId : "";
   const strip: [string, number][] = [
     ["Charged", totals.charged],
@@ -379,51 +425,76 @@ export function Spends({
         ))}
       </dl>
 
+      {/* The column filter, removable here even when it hides every row. */}
+      <ActiveFilters
+        filters={[categoryFilter ? { label: `Category: ${categoryFilter}`, onClear: () => setCategoryFilter(null) } : null]}
+        onClearAll={() => setCategoryFilter(null)}
+      />
       {lines.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted">{statement !== null ? "This statement has no rows on file." : `No card spends in ${year}.`}</p>
       ) : filtered.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted">No rows match these filters.</p>
       ) : (
         <div className="space-y-4">
-          <label className="flex w-fit items-center gap-2 px-3 text-sm text-muted">
-            <input
-              type="checkbox"
-              className="h-4 w-4"
-              disabled={tickable.length === 0}
-              checked={allTicked}
-              onChange={(e) => setTicked(e.target.checked ? new Set(tickable.map((l) => l.id)) : new Set())}
-            />
-            Select all{tickable.length > 0 ? ` ${tickable.length} not added` : ""}
-          </label>
-          {/* One list, newest first: each row shows its own date, so months need no headings. */}
-          <ul className="card divide-y divide-ink/[0.06] p-0">
-                {filtered.map((l) => (
-                  <SpendRow
-                    key={l.id}
-                    line={l}
-                    loanName={l.loanKey ? loanNames[l.loanKey] ?? null : null}
-                    gstReason={gstReasons[l.id] ?? null}
-                    statement={statementLabels[l.statementId] ?? null}
-                    ticked={ticked.has(l.id)}
-                    onTick={(on) =>
-                      setTicked((t) => {
-                        const n = new Set(t);
-                        if (on) n.add(l.id);
-                        else n.delete(l.id);
-                        return n;
-                      })
-                    }
-                    open={open === l.id}
-                    onToggle={() => setOpen((o) => (o === l.id ? null : l.id))}
-                    category={categoryOf(l)}
-                    categories={categories}
-                    onCategory={(c) => setCats((m) => ({ ...m, [l.id]: c }))}
-                    pending={pending}
-                    onTakeBack={() => takeBack(l)}
-                    onClearMark={() => run(() => clearNotMineAction(l.id))}
+          {/* Desktop: the same table as the group expense lists. Both layouts
+              are in the page and CSS picks one. */}
+          <div className="hidden overflow-hidden rounded-xl border border-ink/10 md:block">
+            <table className="list-table table-fixed">
+              <thead>
+                <tr>
+                  <th scope="col" className="w-12 px-3 py-3">
+                    <SelectAllCheckbox
+                      selected={tickable.filter((l) => ticked.has(l.id)).length}
+                      total={tickable.length}
+                      onChange={selectAll}
+                      label="Select all rows not added"
+                    />
+                  </th>
+                  <SortHeader label="Date" sortKey="date" sort={sort} onSort={onSort} className="w-32" />
+                  <SortHeader label="Item" sortKey="item" sort={sort} onSort={onSort} />
+                  <FilterHeader
+                    label="Category"
+                    allLabel="All categories"
+                    options={categoryOptions}
+                    value={categoryFilter}
+                    onChange={setCategoryFilter}
+                    sort={{ sortKey: "category" as SpendSort, sort, onSort }}
+                    className="w-48"
                   />
+                  <Th className="w-32">Card</Th>
+                  <Th className="w-36">Status</Th>
+                  <SortHeader label="Amount" sortKey="amount" sort={sort} onSort={onSort} align="right" className="w-32" />
+                  <Th align="center" className="w-20">
+                    Details
+                  </Th>
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((l) => (
+                  <SpendTableRow key={l.id} {...rowProps(l)} card={cardLabel.get(l.cardId) ?? ""} />
                 ))}
-          </ul>
+              </tbody>
+            </table>
+          </div>
+
+          {/* Phones: compact rows. */}
+          <div className="space-y-2 md:hidden">
+            <label className="flex w-fit items-center gap-2 px-3 text-sm text-muted">
+              <input
+                type="checkbox"
+                className="h-4 w-4"
+                disabled={tickable.length === 0}
+                checked={allTicked}
+                onChange={(e) => selectAll(e.target.checked)}
+              />
+              Select all{tickable.length > 0 ? ` ${tickable.length} not added` : ""}
+            </label>
+            <ul className="card divide-y divide-ink/[0.06] p-0">
+              {sorted.map((l) => (
+                <SpendRow key={l.id} {...rowProps(l)} />
+              ))}
+            </ul>
+          </div>
         </div>
       )}
 
