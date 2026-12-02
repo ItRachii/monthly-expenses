@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { statementsEnabled } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
-import { listLedger } from "@/lib/statementLines";
+import { listLedger, listLooseEmiLines } from "@/lib/statementLines";
 import { listCards } from "@/lib/cards";
 import { getUserGroups } from "@/lib/groups";
 import { listLoans, pendingGstReason } from "@/lib/loans";
@@ -68,6 +68,9 @@ export default async function StatementsPage({
 
   const lines = await listLedger(user.email, statement !== null ? { statementId: statement } : { year: String(year) });
 
+  // Only the EMIs tab lists EMI rows with no loan; the loans are loaded above.
+  const looseEmis = tab === "emis" ? await listLooseEmiLines(user.email) : [];
+
   const loanNames: Record<string, string> = {};
   for (const l of loans) loanNames[l.loanKey] = l.name;
   const gstReasons: Record<number, string> = {};
@@ -102,7 +105,7 @@ export default async function StatementsPage({
             hasStatements={Object.keys(statementLabels).length > 0}
           />
         }
-        emis={<Emis />}
+        emis={<Emis loans={loans} looseLines={looseEmis} />}
         cards={<CardsAndStatements />}
       />
     </div>

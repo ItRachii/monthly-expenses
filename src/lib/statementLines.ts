@@ -131,6 +131,15 @@ export async function listLedger(ownerEmail: string, by: { year: string } | { st
     where = { ownerEmail, statementId: by.statementId };
   }
 
+  return ledgerRows(ownerEmail, where);
+}
+
+/** Every EMI row of the owner that prints no loan number, across all years, newest first. */
+export async function listLooseEmiLines(ownerEmail: string): Promise<LedgerLine[]> {
+  return ledgerRows(ownerEmail, { ownerEmail, kind: "emi", loanKey: null });
+}
+
+async function ledgerRows(ownerEmail: string, where: Prisma.StatementLineWhereInput): Promise<LedgerLine[]> {
   const [rows, memberships] = await Promise.all([
     prisma.statementLine.findMany({
       where,
