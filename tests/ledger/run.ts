@@ -1,5 +1,5 @@
 // Unit checks for the card spends ledger (no database). Run with `npm run test:ledger`.
-import { canSelect, filterLines, groupByMonth, ledgerTotals, matchLines, rowToLine, statusOf, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
+import { canSelect, filterLines, groupByMonth, ledgerTotals, matchLines, rowToLine, statusOf, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
 import type { StatementRow } from "../../src/lib/statements/types";
 
 let failures = 0;
@@ -87,5 +87,10 @@ check("match: only this statement's unsorted leftovers go", same(m.remove, [10])
 
 m = matchLines([inc(0, "2026-11-03", 200.004, "X")], [st(10, "2026-11-03", 200, null)], 7);
 check("match: amounts compare in paise", m.update.get(0) === 10);
+
+check("header: needs four digits", validateStatementHeader({ bank: "hdfc", last4: "70", period: "2026-11" }) === "Enter the last four digits of the card.");
+check("header: needs a month", validateStatementHeader({ bank: "hdfc", last4: "7043", period: "" }) === "Pick the statement month.");
+check("header: unknown bank", validateStatementHeader({ bank: "sbi", last4: "7043", period: "2026-11" }) === "Unknown bank.");
+check("header: ok", validateStatementHeader({ bank: "icici", last4: "2210", period: "2026-11" }) === null);
 
 process.exit(failures ? 1 : 0);

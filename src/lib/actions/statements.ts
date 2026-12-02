@@ -15,6 +15,8 @@ import type { Bank } from "@/lib/statements/types";
 import { recordPendingGst, saveLineage, validateLineage } from "@/lib/loans";
 import { findImportDuplicates, importKeyFor, type CardRef, type DuplicateView } from "@/lib/statementDuplicates";
 import type { LineagePayload } from "@/lib/statements/lineage";
+import { validateStatementHeader, type LinePayload, type LoanSummaryPayload } from "@/lib/statements/ledger";
+import { saveLines } from "@/lib/statementLines";
 
 export interface ImportRow {
   date: string;
@@ -283,4 +285,53 @@ export async function importStatementAction(input: {
   revalidatePath("/", "layout");
   const replaced = rows.length - createdIds.length;
   return { ok: true, count: createdIds.length, replaced, skipped, summarySaved };
+}
+
+/**
+ * Saves a whole statement: its summary, every row as a statement line, and
+ * its EMI lineage, in one go. No expense is made and nobody is notified.
+ */
+export async function saveStatementAction(input: {
+  card: { bank: Bank; last4: string; product: string | null; period: string };
+  summary?: SaveStatementInput;
+  lines: LinePayload[];
+  lineage?: LineagePayload;
+  /** Accepted for now; filled in by a later step. */
+  loans?: LoanSummaryPayload[];
+}): Promise<
+  { ok: true; statementId: number; created: number; updated: number; removed: number; alreadyOnFile: number } | { ok: false; error: string }
+> {
+  if (!statementsEnabled()) return { ok: false, error: "Statement import is not enabled." };
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) return { ok: false, error: "Not signed in." };
+  const header = input.summary && !validateSaveInput(input.summary) ? input.summary : input.card;
+  const bad = validateStatementHeader({ bank: String(header?.bank), last4: String(header?.last4), period: String(header?.period) });
+  if (bad) return { ok: false, error: bad };
+
+  try {
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const filed =
+          input.summary && !validateSaveInput(input.summary)
+            ? await saveCardStatement(email, input.summary, tx)
+            : await fileStatementShell(email, {
+                bank: input.card.bank,
+                last4: input.card.last4,
+                product: typeof input.card.product === "string" ? input.card.product : null,
+                period: input.card.period,
+              }, tx);
+        const counts = await saveLines(tx, email, { cardId: filed.cardId, statementId: filed.statementId, bank: header.bank, last4: header.last4 }, input.lines);
+        if (input.lineage && !validateLineage(input.lineage)) await saveLineage(email, filed.cardId, input.lineage, tx);
+        return { statementId: filed.statementId, ...counts };
+      },
+      { maxWait: 10_000, timeout: 120_000 },
+    );
+    revalidatePath("/", "layout");
+    return { ok: true, ...result };
+  } catch (e) {
+    // A bad row is reported as it is; anything else stays generic.
+    const known = e instanceof Error && /^(A row|Invalid|Malformed|Unknown row|At most|Nothing)/.test(e.message);
+    return { ok: false, error: known ? (e as Error).message : "Could not save the statement." };
+  }
 }

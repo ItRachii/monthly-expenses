@@ -173,3 +173,14 @@ export function matchLines(incoming: IncomingLine[], stored: StoredLine[], state
     .map((s) => s.id);
   return { update, create, remove };
 }
+
+/** A loan's figures as a statement summary gave them. */
+export interface LoanSummaryPayload { last4: string; type: string | null; bookedOn: string | null; amount: number | null; tenureMonths: number | null; ratePct: number | null; principalOutstanding: number | null; remainingMonths: number | null }
+
+/** What a statement needs before any line is saved. An error sentence, or null. */
+export function validateStatementHeader(h: { bank: string; last4: string; period: string }): string | null {
+  if (!/^\d{4}$/.test(h.last4)) return "Enter the last four digits of the card.";
+  if (!/^\d{4}-\d{2}$/.test(h.period)) return "Pick the statement month.";
+  if (h.bank !== "hdfc" && h.bank !== "icici" && h.bank !== "unknown") return "Unknown bank.";
+  return null;
+}
