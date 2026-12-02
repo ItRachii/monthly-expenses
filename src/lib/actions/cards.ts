@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyGroup } from "@/lib/notifications";
 import { nameForOthers } from "@/lib/users";
 import { formatINR } from "@/lib/format";
-import { deleteLoan, renameLoan } from "@/lib/loans";
+import { deleteLoan, renameLoan, setLoanTenure } from "@/lib/loans";
 import { cleanText, isValidMonth, parseMoney } from "@/lib/validate";
 import { setBudget } from "@/lib/cardBudgets";
 
@@ -57,6 +57,18 @@ export async function renameLoanAction(loanKey: string, name: string): Promise<R
   if (!clean) return { ok: false, error: "Enter a name for the loan." };
   if (!(await renameLoan(email, loanKey, clean))) return { ok: false, error: "That loan is no longer on file." };
   revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Sets a loan's length in months, for a loan whose statements do not print it. */
+export async function setLoanTenureAction(loanKey: string, months: string): Promise<Result> {
+  const email = await requireEmail();
+  if (!email) return { ok: false, error: "Not signed in." };
+  if (typeof loanKey !== "string" || !/^l_[A-Za-z0-9_-]{16,64}$/.test(loanKey)) return { ok: false, error: "Invalid loan." };
+  const n = typeof months === "string" && /^\d{1,3}$/.test(months.trim()) ? Number(months.trim()) : NaN;
+  if (!(n >= 1 && n <= 600)) return { ok: false, error: "Enter the number of monthly instalments, like 12." };
+  if (!(await setLoanTenure(email, loanKey, n))) return { ok: false, error: "That loan is no longer on file." };
+  revalidatePath("/statements");
   return { ok: true };
 }
 

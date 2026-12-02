@@ -1,5 +1,5 @@
 // Unit checks for the card spends ledger (no database). Run with `npm run test:ledger`.
-import { canSelect, cleanNotMineName, countStatementLines, filterLines, groupByMonth, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statementCountsText, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
+import { canSelect, cleanNotMineName, loanBarFraction, sharedStatus, countStatementLines, filterLines, groupByMonth, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statementCountsText, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
 import type { StatementRow } from "../../src/lib/statements/types";
 
 let failures = 0;
@@ -134,6 +134,18 @@ check("progress: counts and money", pr.paidCount === 4 && pr.monthly === 6900 &&
 check("progress: ends", pr.endsOn === "2027-07" && pr.active);
 check("progress: ended", !loanProgress(ins, 4, "2026-12").active);
 check("progress: unknown tenure", loanProgress(ins, null, "2026-11").endsOn === null && loanProgress(ins, null, "2026-11").active);
+// The progress bar: instalments against the length, else principal against what is left.
+check("bar: by instalments", loanBarFraction({ paidCount: 4, tenure: 12, principalPaid: 4013, outstanding: null }) === 4 / 12);
+check("bar: by principal when the length is not known", loanBarFraction({ paidCount: 4, tenure: null, principalPaid: 3000, outstanding: 9000 }) === 0.25);
+check("bar: nothing to measure against", loanBarFraction({ paidCount: 4, tenure: null, principalPaid: 4013, outstanding: null }) === null);
+check("bar: never past full", loanBarFraction({ paidCount: 13, tenure: 12, principalPaid: 1, outstanding: null }) === 1);
+check("bar: nothing paid, nothing left", loanBarFraction({ paidCount: 0, tenure: null, principalPaid: 0, outstanding: 0 }) === null);
+// Where a loan's instalments went, when they all went the same way.
+check("went: all to Personal", same(sharedStatus([{ kind: "personal" }, { kind: "personal" }]), { kind: "personal" }));
+check("went: all to one group", same(sharedStatus([{ kind: "group", id: "g1", name: "Family" }, { kind: "group", id: "g1", name: "Family" }]), { kind: "group", id: "g1", name: "Family" }));
+check("went: mixed", sharedStatus([{ kind: "personal" }, { kind: "notAdded" }]) === null);
+check("went: two groups", sharedStatus([{ kind: "group", id: "g1", name: "A" }, { kind: "group", id: "g2", name: "B" }]) === null);
+check("went: unknown rows count as mixed", sharedStatus([{ kind: "personal" }, null]) === null && sharedStatus([]) === null);
 
 const cl = (statementId: number, over: Partial<{ hasExpense: boolean; notMine: boolean; credit: boolean; hasParts: boolean }> = {}) => ({
   statementId, hasExpense: false, notMine: false, credit: false, hasParts: true, ...over,
@@ -153,7 +165,7 @@ check("counts text: zeros left out", statementCountsText({ rows: 1, added: 0, no
 // A loan's name is only for reading: imports match loans by their key and
 // never change a name; renaming touches the name and nothing else.
 async function loanNames() {
-  const { renameLoan, upsertLoans } = await import("../../src/lib/loans");
+  const { renameLoan, setLoanTenure, upsertLoans } = await import("../../src/lib/loans");
   const writes: { op: string; args: Record<string, unknown> }[] = [];
   const instalmentsOnFile: Record<string, { loanLast4: string | null; cardId: string | null }> = {
     l_known00000000000000: { loanLast4: "8470", cardId: "c1" },
@@ -188,6 +200,14 @@ async function loanNames() {
   check("rename: a loan with no record yet gets one", (await renameLoan("u_me", "l_known00000000000000", "Phone EMI", db)) === true);
   const made = writes.find((w) => w.op === "create")?.args as { data: Record<string, unknown> } | undefined;
   check("rename: the new record carries the name and the loan's own details", !!made && made.data.name === "Phone EMI" && made.data.loanLast4 === "8470" && made.data.cardId === "c1" && made.data.ownerEmail === "u_me");
+
+  writes.length = 0;
+  check("length: saved", (await setLoanTenure("u_me", "l_hasrow000000000000", 12, db)) === true);
+  const len = writes[0]?.args as { where: unknown; data: Record<string, unknown> };
+  check("length: only the length changes, for this owner's loan", same(len.where, { ownerEmail: "u_me", loanKey: "l_hasrow000000000000" }) && same(Object.keys(len.data).sort(), ["tenureMonths", "updatedAt"]) && len.data.tenureMonths === 12);
+  writes.length = 0;
+  check("length: a loan with no record is refused", (await setLoanTenure("u_me", "l_gone0000000000000", 12, db)) === false);
+  check("length: out of range is refused", (await setLoanTenure("u_me", "l_hasrow000000000000", 0, db)) === false && (await setLoanTenure("u_me", "l_hasrow000000000000", 601, db)) === false && (await setLoanTenure("u_me", "l_hasrow000000000000", 2.5, db)) === false);
 
   writes.length = 0;
   check("rename: a loan not on file is refused", (await renameLoan("u_me", "l_gone0000000000000", "Phone EMI", db)) === false && !writes.some((w) => w.op === "create"));

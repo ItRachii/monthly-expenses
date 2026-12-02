@@ -17,13 +17,13 @@ export function StatusPill({ status }: { status: LineStatus }) {
       return null;
     case "personal":
       return (
-        <Link href="/g/personal" className="pill whitespace-nowrap border-primary/30 bg-primary/10 hover:text-ink">
+        <Link href="/g/personal" className="pill whitespace-nowrap border-positive/30 bg-positive/10 text-positive hover:bg-positive/15">
           Personal
         </Link>
       );
     case "group":
       return (
-        <Link href={`/g/${encodeURIComponent(status.id)}`} className="pill inline-block max-w-[10rem] truncate align-bottom hover:text-ink" title={status.name}>
+        <Link href={`/g/${encodeURIComponent(status.id)}`} className="pill inline-block max-w-[10rem] truncate align-bottom border-primary/30 bg-primary/15 text-primary-light hover:bg-primary/20" title={status.name}>
           {status.name}
         </Link>
       );
@@ -34,7 +34,7 @@ export function StatusPill({ status }: { status: LineStatus }) {
         </span>
       );
     case "notAdded":
-      return <span className="pill whitespace-nowrap border-dashed text-muted">Not added</span>;
+      return <span className="pill whitespace-nowrap border-warning/30 bg-warning/10 text-warning">Not added</span>;
   }
 }
 
