@@ -1,5 +1,5 @@
 // Unit checks for the card spends ledger (no database). Run with `npm run test:ledger`.
-import { canSelect, cleanNotMineName, filterLines, groupByMonth, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
+import { canSelect, cleanNotMineName, countStatementLines, filterLines, groupByMonth, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statementCountsText, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
 import type { StatementRow } from "../../src/lib/statements/types";
 
 let failures = 0;
@@ -107,5 +107,20 @@ check("progress: counts and money", pr.paidCount === 4 && pr.monthly === 6900 &&
 check("progress: ends", pr.endsOn === "2027-07" && pr.active);
 check("progress: ended", !loanProgress(ins, 4, "2026-12").active);
 check("progress: unknown tenure", loanProgress(ins, null, "2026-11").endsOn === null && loanProgress(ins, null, "2026-11").active);
+
+const cl = (statementId: number, over: Partial<{ hasExpense: boolean; notMine: boolean; credit: boolean; hasParts: boolean }> = {}) => ({
+  statementId, hasExpense: false, notMine: false, credit: false, hasParts: true, ...over,
+});
+const counts = countStatementLines([
+  cl(1, { hasExpense: true }), cl(1, { hasExpense: true }), cl(1, { notMine: true }), cl(1), cl(1, { credit: true }),
+  cl(2, { hasExpense: true, hasParts: false }), cl(2, { hasExpense: true, hasParts: false }),
+  cl(3, { hasExpense: true, hasParts: false }), cl(3, { hasExpense: true }),
+]);
+check("counts: rows include credits", same(counts.get(1), { rows: 5, added: 2, notMine: 1, notAdded: 1, partial: false }));
+check("counts: legacy statement is partial", counts.get(2)?.partial === true && counts.get(2)?.added === 2);
+check("counts: one full line is not partial", counts.get(3)?.partial === false);
+check("counts: no lines, no entry", !counts.has(4));
+check("counts text: full", statementCountsText({ rows: 42, added: 30, notMine: 2, notAdded: 10, partial: false }) === "42 rows · 30 added · 2 not mine · 10 not added");
+check("counts text: zeros left out", statementCountsText({ rows: 1, added: 0, notMine: 0, notAdded: 0, partial: false }) === "1 row" && statementCountsText({ rows: 3, added: 3, notMine: 0, notAdded: 0, partial: true }) === "3 rows · 3 added");
 
 process.exit(failures ? 1 : 0);

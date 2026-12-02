@@ -1,6 +1,7 @@
-// Excel export of one card's whole history: its statements, every expense
-// imported from them (with where each went) and the EMI instalments it
-// billed. Server-side only. The card is named by bank and last four digits.
+// Excel export of one card's whole history: its statements, every row they
+// held (with its status), every expense imported from them (with where each
+// went) and the EMI instalments it billed. Server-side only. The card is
+// named by bank and last four digits; loans by their last four only.
 
 import ExcelJS from "exceljs";
 import { prisma } from "./prisma";
@@ -9,6 +10,15 @@ import { formatDate, monthLabel } from "./format";
 import type { Bank } from "./statements/types";
 
 const MONEY = "#,##0.00";
+const KIND_LABEL: Record<string, string> = { domestic: "Domestic", international: "International", emi: "EMI" };
+
+/** A row's status in words, the same order as the Spends tab. */
+function lineStatus(l: { credit: boolean; notMineFor: string | null; expense: { ownerEmail: string | null; group: { name: string } | null } | null }): string {
+  if (l.credit) return "Credit";
+  if (l.expense) return l.expense.ownerEmail ? "Personal" : (l.expense.group?.name ?? "Group");
+  if (l.notMineFor !== null) return `Not mine · ${l.notMineFor}`;
+  return "Not added";
+}
 
 function sheet(wb: ExcelJS.Workbook, name: string, header: string[], rows: (string | number | null)[][], moneyCols: number[]) {
   const ws = wb.addWorksheet(name);
@@ -43,6 +53,18 @@ export async function buildCardWorkbook(ownerEmail: string, cardId: string, peri
             orderBy: [{ date: "asc" }, { id: "asc" }],
             select: { date: true, item: true, category: true, amount: true, group: { select: { name: true } } },
           },
+          lines: {
+            orderBy: [{ date: "asc" }, { position: "asc" }, { id: "asc" }],
+            select: {
+              date: true,
+              description: true,
+              kind: true,
+              amount: true,
+              credit: true,
+              notMineFor: true,
+              expense: { select: { ownerEmail: true, group: { select: { name: true } } } },
+            },
+          },
         },
       },
       instalments: { where: period ? { period } : undefined, orderBy: [{ loanKey: "asc" }, { date: "asc" }] },
@@ -74,6 +96,20 @@ export async function buildCardWorkbook(ownerEmail: string, cardId: string, peri
       formatDate(s.importedAt),
     ]),
     [4, 5, 6, 7, 8, 9, 10, 11],
+  );
+
+  // Every row, so Not added and Not mine rows are kept too.
+  sheet(
+    wb,
+    "Card rows",
+    ["Date", "Description", "Kind", "Amount", "Credit", "Status", "Statement month"],
+    card.statements
+      .slice()
+      .reverse()
+      .flatMap((s) =>
+        s.lines.map((l) => [formatDate(l.date), l.description, KIND_LABEL[l.kind] ?? l.kind, l.amount, l.credit ? "Yes" : "", lineStatus(l), monthLabel(s.period)]),
+      ),
+    [4],
   );
 
   sheet(

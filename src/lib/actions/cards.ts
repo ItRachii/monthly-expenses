@@ -81,6 +81,7 @@ const toPreview = (p: RemovalPlan): RemovalPreview => ({
   groups: p.groups,
   kept: p.kept,
   instalments: p.instalments,
+  lines: p.lines,
 });
 
 /** What removing a card would delete, for the confirmation popup. */

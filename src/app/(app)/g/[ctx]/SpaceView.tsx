@@ -17,10 +17,7 @@ import { ExpenseFeed } from "./ExpenseFeed";
 import { Settlement } from "../../settlement/Settlement";
 import { Summary } from "../../summary/Summary";
 import { PeopleProvider } from "@/components/Person";
-import type { CardView } from "@/lib/cards";
-import type { LoanView } from "@/lib/loans";
 import type { NotificationFocus } from "@/lib/notifications";
-import { CardStatements } from "./CardStatements";
 
 interface Member {
   key: string;
@@ -31,7 +28,7 @@ interface Opt {
   label: string;
 }
 
-export type SpaceTab = "expenses" | "statements" | "balances" | "summary";
+export type SpaceTab = "expenses" | "balances" | "summary";
 
 // One screen per group (or Personal) — Splitwise-style hero with the overall
 // balance, then Expenses / Balances / Summary as tabs.
@@ -56,8 +53,6 @@ export function SpaceView({
   selfKey,
   settings,
   finance,
-  cards,
-  loans,
   renderedAt,
 }: {
   ctx: string;
@@ -86,17 +81,12 @@ export function SpaceView({
   settings: GroupView | null;
   /** Income and group shares for savings; Personal only. */
   finance: FinanceData | null;
-  /** Saved card statements; Personal only, null when the feature is off. */
-  cards: CardView[] | null;
-  /** EMIs on record; Personal only. */
-  loans: LoanView[];
   /** When the server rendered the page (ms), for figures that depend on today's date. */
   renderedAt: number;
 }) {
   const tabs: { id: SpaceTab; label: string }[] = isPersonal
     ? [
         { id: "expenses", label: "Expenses" },
-        ...(cards ? [{ id: "statements" as const, label: "Statements" }] : []),
         { id: "summary", label: "Summary" },
       ]
     : [
@@ -190,8 +180,6 @@ export function SpaceView({
             focus={focus}
           />
         ) : null}
-
-        {tab === "statements" && cards ? <CardStatements cards={cards} loans={loans} /> : null}
 
         {tab === "balances" && !isPersonal ? (
           <Settlement

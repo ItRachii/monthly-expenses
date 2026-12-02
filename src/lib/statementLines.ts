@@ -5,7 +5,7 @@ import { prisma, type Db } from "./prisma";
 import { gstLineageName } from "./statements/lineage";
 import { cleanText, isValidAmount, isValidDateISO } from "./validate";
 import { importKeyFor } from "./statementDuplicates";
-import { matchLines, type IncomingLine, type LedgerLine, type LinePayload, type StoredLine } from "./statements/ledger";
+import { countStatementLines, matchLines, type IncomingLine, type LedgerLine, type LinePayload, type StatementCounts, type StoredLine } from "./statements/ledger";
 import type { Bank, ForeignInfo, RowKind } from "./statements/types";
 
 export const MAX_LINES = 500;
@@ -182,6 +182,26 @@ async function ledgerRows(ownerEmail: string, where: Prisma.StatementLineWhereIn
       notMineFor: r.notMineFor,
     };
   });
+}
+
+/**
+ * Each of the owner's statements, by id: how many lines it holds, how many
+ * were added, marked Not mine or left. A statement with no lines is absent.
+ */
+export async function statementCounts(ownerEmail: string): Promise<Map<number, StatementCounts>> {
+  const rows = await prisma.statementLine.findMany({
+    where: { ownerEmail },
+    select: { statementId: true, expenseId: true, notMineFor: true, credit: true, parts: true },
+  });
+  return countStatementLines(
+    rows.map((r) => ({
+      statementId: r.statementId,
+      hasExpense: r.expenseId !== null,
+      notMine: r.notMineFor !== null,
+      credit: r.credit,
+      hasParts: Array.isArray(r.parts) && r.parts.length > 0,
+    })),
+  );
 }
 
 /**

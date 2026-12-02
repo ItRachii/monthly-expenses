@@ -174,6 +174,47 @@ export function matchLines(incoming: IncomingLine[], stored: StoredLine[], state
   return { update, create, remove };
 }
 
+/** What a statement's lines come to, for the Cards & statements tab. */
+export interface StatementCounts {
+  /** Every line filed under the statement, credits too. */
+  rows: number;
+  added: number;
+  notMine: number;
+  /** Charges with no expense and no Not mine mark. */
+  notAdded: number;
+  /** Only the rows once added are on file: a statement imported before lines were saved. */
+  partial: boolean;
+}
+
+/** Counts each statement's lines. A legacy line has an expense and no parts. */
+export function countStatementLines(
+  lines: { statementId: number; hasExpense: boolean; notMine: boolean; credit: boolean; hasParts: boolean }[],
+): Map<number, StatementCounts> {
+  const out = new Map<number, StatementCounts>();
+  for (const l of lines) {
+    let c = out.get(l.statementId);
+    if (!c) {
+      c = { rows: 0, added: 0, notMine: 0, notAdded: 0, partial: true };
+      out.set(l.statementId, c);
+    }
+    c.rows++;
+    if (l.hasExpense) c.added++;
+    else if (l.notMine) c.notMine++;
+    else if (!l.credit) c.notAdded++;
+    if (!l.hasExpense || l.hasParts) c.partial = false;
+  }
+  return out;
+}
+
+/** "42 rows · 30 added · 2 not mine · 10 not added". Zero parts are left out, except rows. */
+export function statementCountsText(c: StatementCounts): string {
+  const parts = [`${c.rows} row${c.rows === 1 ? "" : "s"}`];
+  if (c.added > 0) parts.push(`${c.added} added`);
+  if (c.notMine > 0) parts.push(`${c.notMine} not mine`);
+  if (c.notAdded > 0) parts.push(`${c.notAdded} not added`);
+  return parts.join(" · ");
+}
+
 /** Who a Not mine row is for: trimmed, spaces collapsed, 40 at most. Null when empty. */
 export function cleanNotMineName(raw: string): string | null {
   // Control characters count as spaces.

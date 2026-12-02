@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma, type Db } from "./prisma";
 import { formatDate, monthLabel } from "./format";
-import { pendingGstReason, returnGstToPending } from "./loans";
+import { returnGstToPending } from "./loans";
 import type { Bank, StatementSummary } from "./statements/types";
 
 // Credit cards and their statement summaries. Filed under the user's own
@@ -13,22 +13,6 @@ export const BANK_LABEL: Record<Bank, string> = {
   icici: "ICICI Bank",
   unknown: "Card",
 };
-
-/** An expense imported from a statement, and where it was filed. */
-export interface StatementExpenseView {
-  id: number;
-  date: string;
-  item: string;
-  category: string;
-  amount: number;
-  /** The group it was added to, or null for Personal. */
-  group: { id: string; name: string } | null;
-  /**
-   * Set while this is a GST charge whose instalment is not on record yet:
-   * the statement month (YYYY-MM) that billed the instalment, and why.
-   */
-  gstPending: { month: string; reason: string } | null;
-}
 
 export interface CardStatementView {
   id: number;
@@ -49,7 +33,6 @@ export interface CardStatementView {
   emiTotal: number | null;
   /** True when the statement carried no summary box (ICICI's CSV export). */
   figuresMissing: boolean;
-  expenses: StatementExpenseView[];
 }
 
 export interface CardView {
@@ -86,20 +69,6 @@ export async function listCards(ownerEmail: string): Promise<CardView[]> {
     include: {
       statements: {
         orderBy: { period: "desc" },
-        include: {
-          expenses: {
-            orderBy: [{ date: "desc" }, { id: "desc" }],
-            select: {
-              id: true,
-              date: true,
-              item: true,
-              category: true,
-              amount: true,
-              group: { select: { id: true, name: true } },
-              gstPending: { where: { resolvedAt: null }, select: { amount: true, date: true }, take: 1 },
-            },
-          },
-        },
       },
     },
   });
@@ -126,17 +95,6 @@ export async function listCards(ownerEmail: string): Promise<CardView[]> {
       internationalTotal: s.internationalTotal,
       emiTotal: s.emiTotal,
       figuresMissing: s.totalDue === null && s.purchases === null && s.creditLimit === null && s.dueDate === null,
-      expenses: s.expenses.map((e) => ({
-        id: e.id,
-        date: formatDate(e.date),
-        item: e.item,
-        category: e.category,
-        amount: e.amount,
-        group: e.group,
-        gstPending: e.gstPending[0]
-          ? { month: formatDate(e.gstPending[0].date).slice(0, 7), reason: pendingGstReason(e.gstPending[0]) }
-          : null,
-      })),
     })),
   }));
 }
@@ -206,7 +164,8 @@ export async function saveCardStatement(ownerEmail: string, input: SaveStatement
  * imported from it (Personal ones, and group ones in groups the owner is
  * still in), their change history, the EMI instalments it billed, and the
  * statement rows. Group expenses in a group the owner has left are not
- * theirs to delete; they stay, unlinked.
+ * theirs to delete; they stay, unlinked. The statement lines go with their
+ * statements (ON DELETE CASCADE), a kept expense's line too.
  */
 export interface RemovalPlan {
   /** What is being removed, for the popup title. */
@@ -217,6 +176,8 @@ export interface RemovalPlan {
   /** Group expenses in groups the owner has left, which are kept. */
   kept: number;
   instalments: number;
+  /** Statement lines filed under the statements that go. */
+  lines: number;
   expenseIds: number[];
   instalmentIds: number[];
 }
@@ -261,10 +222,15 @@ export async function planCardRemoval(ownerEmail: string, id: string): Promise<R
     select: { bank: true, last4: true, statements: { select: { id: true } }, instalments: { select: { id: true } } },
   });
   if (!card) return null;
-  const linked = await linkedExpenses(ownerEmail, card.statements.map((s) => s.id));
+  const statementIds = card.statements.map((s) => s.id);
+  const [linked, lines] = await Promise.all([
+    linkedExpenses(ownerEmail, statementIds),
+    prisma.statementLine.count({ where: { statementId: { in: statementIds } } }),
+  ]);
   return {
     label: cardLabel(card),
     statements: card.statements.length,
+    lines,
     instalments: card.instalments.length,
     instalmentIds: card.instalments.map((i) => i.id),
     ...linked,
@@ -279,10 +245,14 @@ export async function planStatementRemoval(ownerEmail: string, id: number): Prom
   });
   if (!s) return null;
   const instalments = await prisma.emiInstalment.findMany({ where: { ownerEmail, cardId: s.cardId, period: s.period }, select: { id: true } });
-  const linked = await linkedExpenses(ownerEmail, [id]);
+  const [linked, lines] = await Promise.all([
+    linkedExpenses(ownerEmail, [id]),
+    prisma.statementLine.count({ where: { statementId: id } }),
+  ]);
   return {
     label: `the ${monthLabel(s.period)} statement of ${cardLabel(s.card)}`,
     statements: 1,
+    lines,
     instalments: instalments.length,
     instalmentIds: instalments.map((i) => i.id),
     cardId: s.cardId,
@@ -318,7 +288,7 @@ export async function deleteCard(ownerEmail: string, id: string): Promise<Remova
   if (!plan) return null;
   await prisma.$transaction(async (tx) => {
     await removalWrites(tx, ownerEmail, plan);
-    // Its statements go with it (ON DELETE CASCADE).
+    // Its statements and their lines go with it (ON DELETE CASCADE).
     await tx.card.deleteMany({ where: { id, ownerEmail } });
   });
   return plan;
@@ -335,6 +305,7 @@ export async function deleteCardStatement(ownerEmail: string, id: number): Promi
       where: { ownerEmail, cardId: plan.cardId, gstPeriod: plan.period },
       data: { gst: null, gstPeriod: null },
     });
+    // Its lines go with it (ON DELETE CASCADE).
     await tx.cardStatement.deleteMany({ where: { id, card: { ownerEmail } } });
   });
   return plan;
