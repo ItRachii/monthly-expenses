@@ -152,13 +152,13 @@ export async function getNotifications(
   });
   return rows.map((n) => ({
     id: n.id,
-    groupId: n.groupId,
-    groupName: n.group.name,
+    groupId: n.groupId ?? "",
+    groupName: n.group?.name ?? "",
     type: n.type,
     message: n.message,
     isRead: n.isRead,
     createdAt: n.createdAt.toISOString(),
-    href: notificationHref({ id: n.id, groupId: n.groupId, target: parseTarget(n.target) }),
+    href: notificationHref({ id: n.id, groupId: n.groupId ?? "", target: parseTarget(n.target) }),
   }));
 }
 
