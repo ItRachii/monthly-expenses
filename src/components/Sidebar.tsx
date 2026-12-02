@@ -137,12 +137,12 @@ function ProfileAvatar() {
     <svg viewBox="0 0 24 24" className="h-9 w-9" aria-hidden>
       <defs>
         <linearGradient id="profileBg" gradientUnits="userSpaceOnUse" x1="4" y1="20" x2="20" y2="4">
-          <stop offset="0%" stopColor="#1E5FCF" />
-          <stop offset="100%" stopColor="#1FB8B0" />
+          <stop offset="0%" style={{ stopColor: "rgb(var(--c-g-from))" }} />
+          <stop offset="100%" style={{ stopColor: "rgb(var(--c-g-to))" }} />
         </linearGradient>
         <linearGradient id="profilePerson" gradientUnits="userSpaceOnUse" x1="12" y1="6" x2="12" y2="23">
-          <stop offset="0%" stopColor="#6FE0EA" />
-          <stop offset="100%" stopColor="#2E84F5" />
+          <stop offset="0%" stopColor="#F8F8F9" />
+          <stop offset="100%" stopColor="#C9C4FF" />
         </linearGradient>
         <clipPath id="profileClip">
           <circle cx="12" cy="12" r="12" />

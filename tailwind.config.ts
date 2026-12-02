@@ -27,6 +27,11 @@ const config: Config = {
         negative: tone("negative"),
         warning: tone("warning"),
       },
+      // The brand gradient, Dark blue into indigo violet, themed in
+      // globals.css (--gradient-brand). bg-brand.
+      backgroundImage: {
+        brand: "var(--gradient-brand)",
+      },
       // Motion tokens, the same curves as --ease-out and --ease-drawer in
       // globals.css. ease-out replaces Tailwind's weak default of that name.
       transitionTimingFunction: {

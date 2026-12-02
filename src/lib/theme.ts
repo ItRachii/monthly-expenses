@@ -11,8 +11,8 @@ export const DEFAULT_THEME: ThemeChoice = "dark";
 
 /** The page background of each theme, for the browser and status bar colour. */
 export const THEME_BACKGROUND: Record<Theme, string> = {
-  dark: "#0E1117",
-  light: "#F3F5F8",
+  dark: "#0E1024",
+  light: "#F8F8F9",
 };
 
 /**
