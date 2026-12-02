@@ -56,6 +56,9 @@ model Expense {
   // GST charges imported before the instalment they tax was on record.
   gstPending GstPending[]
 
+  // The statement line this expense was imported from, if any.
+  statementLine StatementLine?
+
   @@index([receiptId], map: "expenses_receipt_idx")
   @@index([statementId], map: "expenses_statement_idx")
   @@index([importKey], map: "expenses_import_key_idx")
@@ -273,6 +276,8 @@ model Card {
   createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   statements  CardStatement[]
   instalments EmiInstalment[]
+  lines       StatementLine[]
+  loans       Loan[]
 
   @@unique([ownerEmail, bank, last4], map: "cards_owner_bank_last4_key")
   @@map("cards")
@@ -303,6 +308,7 @@ model CardStatement {
   importedAt         DateTime  @default(now()) @map("imported_at") @db.Timestamptz(6)
   card               Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
   expenses           Expense[]
+  lines              StatementLine[]
 
   @@unique([cardId, period], map: "card_statements_card_period_key")
   @@map("card_statements")
@@ -342,6 +348,67 @@ model EmiInstalment {
   @@index([ownerEmail, loanKey], map: "emi_instalments_owner_loan_idx")
   @@index([ownerEmail, refKey], map: "emi_instalments_owner_ref_idx")
   @@map("emi_instalments")
+}
+
+// One line of a card statement as read, whether or not it became an expense.
+model StatementLine {
+  id             Int           @id @default(autoincrement())
+  statementId    Int           @map("statement_id")
+  cardId         String        @map("card_id")
+  ownerEmail     String        @map("owner_email")
+  position       Int           @default(0)
+  /**
+   * domestic, international or emi.
+   */
+  kind           String
+  date           DateTime      @db.Date
+  description    String
+  amount         Float
+  credit         Boolean       @default(false)
+  parts          Json          @default("[]")
+  foreignInfo    Json?         @map("foreign_info")
+  instalment     String?
+  loanKey        String?       @map("loan_key")
+  loanLast4      String?       @map("loan_last4")
+  instalmentNo   Int?          @map("instalment_no")
+  category       String        @default("")
+  importKey      String?       @map("import_key")
+  untracedRefKey String?       @map("untraced_ref_key")
+  expenseId      Int?          @unique @map("expense_id")
+  linked         Boolean       @default(false)
+  notMineFor     String?       @map("not_mine_for")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  statement      CardStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  card           Card          @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  expense        Expense?      @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+
+  @@index([ownerEmail, date], map: "statement_lines_owner_date_idx")
+  @@index([cardId, date], map: "statement_lines_card_date_idx")
+  @@index([statementId], map: "statement_lines_statement_idx")
+  @@index([cardId, importKey], map: "statement_lines_card_key_idx")
+  @@map("statement_lines")
+}
+
+// One EMI loan, with the latest figures the statements gave for it.
+model Loan {
+  id                   Int       @id @default(autoincrement())
+  ownerEmail           String    @map("owner_email")
+  loanKey              String    @map("loan_key")
+  name                 String
+  loanLast4            String?   @map("loan_last4")
+  cardId               String?   @map("card_id")
+  type                 String?
+  bookedOn             DateTime? @map("booked_on") @db.Date
+  amount               Float?
+  tenureMonths         Int?      @map("tenure_months")
+  ratePct              Float?    @map("rate_pct")
+  principalOutstanding Float?    @map("principal_outstanding")
+  remainingMonths      Int?      @map("remaining_months")
+  updatedAt            DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  card                 Card?     @relation(fields: [cardId], references: [id], onDelete: SetNull)
+
+  @@unique([ownerEmail, loanKey], map: "loans_owner_loan_key")
+  @@map("loans")
 }
 
 // A GST charge imported before the instalment it taxes was on record. The
