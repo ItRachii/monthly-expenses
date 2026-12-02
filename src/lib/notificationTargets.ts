@@ -67,7 +67,7 @@ export function parseTarget(raw: unknown): NotificationTarget | null {
  * card reminder opens the card review; one with neither stays on the list.
  */
 export function notificationHref(n: { id: number; groupId: string | null; target: NotificationTarget | null }): string {
-  if (n.target?.kind === "card") return `/statements?tab=overview&card=${encodeURIComponent(n.target.cardId)}`;
+  if (n.target?.kind === "card") return `/statements?tab=overview&card=${encodeURIComponent(n.target.cardId)}&n=${n.id}`;
   if (!n.groupId) return "/notifications";
   const base = `/g/${encodeURIComponent(n.groupId)}`;
   if (!n.target) return base;

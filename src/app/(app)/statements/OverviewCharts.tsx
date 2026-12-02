@@ -63,6 +63,16 @@ export function SpendBars({ statements }: { statements: StatementReview[] }) {
             at -= h;
             return h > 0 ? <rect key={key} x={s.x(i)} y={at} width={s.bar} height={h} fill={fill} fillOpacity={opacity} /> : null;
           };
+          if (!d.rowsKept) {
+            return (
+              <g key={d.statementId}>
+                <title>{`${monthLabel(d.period)}: rows not kept for this statement`}</title>
+                {d.budget !== null ? (
+                  <line x1={s.x(i) - 4} x2={s.x(i) + s.bar + 4} y1={base - y(d.budget)} y2={base - y(d.budget)} stroke={INK} strokeDasharray="3 2" strokeWidth={1.5} />
+                ) : null}
+              </g>
+            );
+          }
           const title = `${monthLabel(d.period)}: spent ${formatINR(d.spent)}${d.budget !== null ? ` of ${formatINR(d.budget)}` : ""}. Personal ${formatINR(d.parts.personal)}, Groups ${formatINR(d.parts.groups)}, Not added ${formatINR(d.parts.notAdded)}, Not mine ${formatINR(d.parts.notMine)}.`;
           return (
             <g key={d.statementId}>

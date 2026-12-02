@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { after } from "next/server";
-import { prisma } from "./prisma";
+import { prisma, type Db } from "./prisma";
 import { getGroupMembers } from "./groups";
 import { pushToUsers } from "./push";
 
@@ -83,18 +83,22 @@ const CARD_TITLE = "Card statements";
 
 /**
  * One notification for the owner alone, with no group and no actor: a card
- * due-date reminder. Pushed to their devices after the response, like a
- * group's. Best-effort for the push; the caller handles a failed insert.
+ * due-date reminder. Written with `db`, so a caller can make it part of its
+ * own transaction; it returns the push to send once that commits. The push
+ * is best-effort, like a group's.
  */
-export async function notifyOwner(params: {
-  recipient: string;
-  type: "card_due";
-  message: string;
-  target: NotificationTarget;
-  /** Pushes with the same tag replace each other on a device. */
-  tag: string;
-}): Promise<void> {
-  const n = await prisma.notification.create({
+export async function notifyOwner(
+  params: {
+    recipient: string;
+    type: "card_due";
+    message: string;
+    target: NotificationTarget;
+    /** Pushes with the same tag replace each other on a device. */
+    tag: string;
+  },
+  db: Db = prisma,
+): Promise<() => void> {
+  const n = await db.notification.create({
     data: {
       recipientEmail: params.recipient,
       groupId: null,
@@ -105,15 +109,16 @@ export async function notifyOwner(params: {
     },
     select: { id: true },
   });
-  after(() =>
-    pushToUsers({
-      groupId: null,
-      title: CARD_TITLE,
-      tag: params.tag,
-      message: params.message,
-      recipients: [{ userId: params.recipient, url: notificationHref({ id: n.id, groupId: null, target: params.target }) }],
-    }),
-  );
+  return () =>
+    after(() =>
+      pushToUsers({
+        groupId: null,
+        title: CARD_TITLE,
+        tag: params.tag,
+        message: params.message,
+        recipients: [{ userId: params.recipient, url: notificationHref({ id: n.id, groupId: null, target: params.target }) }],
+      }),
+    );
 }
 
 /** Unread notifications only: once seen, an item leaves the tab for good. */

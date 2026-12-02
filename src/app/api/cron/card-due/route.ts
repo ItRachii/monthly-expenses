@@ -68,17 +68,25 @@ export async function GET(request: Request) {
   for (const d of due) {
     const s = byId.get(d.statementId)!;
     try {
-      // Claim the statement first: a second run, or one running at the same
-      // time, finds the row and sends nothing.
-      const claimed = await prisma.dueReminder.createMany({ data: [{ statementId: s.id }], skipDuplicates: true });
-      if (claimed.count === 0) continue;
-      await notifyOwner({
-        recipient: s.card.ownerEmail,
-        type: "card_due",
-        message: dueReminderText(BANK_LABEL[s.card.bank as Bank] ?? s.card.bank, s.card.last4, s.totalDue!, d.dueDate!),
-        target: { kind: "card", cardId: s.cardId, statementId: s.id },
-        tag: `card-due-${s.id}`,
+      // Claim the statement and write the in-app reminder together: a second
+      // run, or one running at the same time, finds the claim and sends
+      // nothing, and a failed write leaves no claim, so the next run retries.
+      const push = await prisma.$transaction(async (tx) => {
+        const claimed = await tx.dueReminder.createMany({ data: [{ statementId: s.id }], skipDuplicates: true });
+        if (claimed.count === 0) return null;
+        return notifyOwner(
+          {
+            recipient: s.card.ownerEmail,
+            type: "card_due",
+            message: dueReminderText(BANK_LABEL[s.card.bank as Bank] ?? s.card.bank, s.card.last4, s.totalDue!, d.dueDate!),
+            target: { kind: "card", cardId: s.cardId, statementId: s.id },
+            tag: `card-due-${s.id}`,
+          },
+          tx,
+        );
       });
+      if (!push) continue;
+      push();
       sent++;
     } catch (e) {
       console.error("[card-due] reminder failed:", e instanceof Error ? e.message : e);

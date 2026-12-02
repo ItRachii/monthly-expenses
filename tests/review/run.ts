@@ -12,6 +12,7 @@ import {
   indiaDate,
   limitVerdict,
   partsOf,
+  rowsKeptFor,
   spentOf,
   type DueCandidate,
   type ReviewLine,
@@ -87,6 +88,12 @@ check("words: limit", limitWords(limitVerdict(76000, 150000)) === "Very heavy" &
 check("words: joined", verdictWords(budgetVerdict(44970, 40000), limitVerdict(52300, 150000)) === "Over by ₹4,970.00 · Heavy");
 check("words: limit only", verdictWords({ kind: "none" }, limitVerdict(76000, 150000)) === "Very heavy");
 check("words: nothing to say", verdictWords({ kind: "none" }, { kind: "na" }) === null);
+
+// Whether a statement's saved rows are its whole bill.
+check("rows kept: every row on file", rowsKeptFor({ partial: false }, 52300) === true);
+check("rows kept: only added rows on file", rowsKeptFor({ partial: true }, 52300) === false);
+check("rows kept: no rows, but the bill had charges", rowsKeptFor(undefined, 52300) === false);
+check("rows kept: no rows and nothing charged", rowsKeptFor(undefined, 0) === true);
 
 // The daily job only runs for Vercel's cron, which sends the secret.
 check("cron: right secret", cronAuthorized("Bearer s3cret-value", "s3cret-value") === true);

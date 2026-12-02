@@ -156,6 +156,8 @@ export function Spends({
   /** Reloads with a new year, or without the statement, keeping the card and status. */
   function go(nextYear: string | null) {
     const p = new URLSearchParams();
+    // Spends is not the default tab once a statement exists: name it.
+    p.set("tab", "spends");
     if (nextYear) p.set("year", nextYear);
     if (filter.cardId) p.set("card", filter.cardId);
     if (typeof filter.status === "string" && filter.status !== "all") p.set("status", filter.status);

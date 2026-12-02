@@ -12,6 +12,7 @@ import {
   emiLoad,
   limitVerdict,
   partsOf,
+  rowsKeptFor,
   spentOf,
   type BudgetVerdict,
   type EmiLoad,
@@ -110,7 +111,7 @@ export async function loadCardReview(ownerEmail: string): Promise<ReviewData> {
       const parts = partsOf(lines);
       const spent = spentOf(parts);
       const budget = budgetFor(budgets.get(c.id) ?? [], s.period);
-      const rowsKept = !(counts.get(s.id)?.partial ?? false);
+      const rowsKept = rowsKeptFor(counts.get(s.id), (s.domesticTotal ?? 0) + (s.internationalTotal ?? 0) + (s.emiTotal ?? 0));
       const byCategory = new Map<string, number>();
       let emiTotal = 0;
       for (const l of lines) {

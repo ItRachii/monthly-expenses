@@ -168,3 +168,12 @@ export function verdictWords(budget: BudgetVerdict, limit: LimitVerdict): string
   const words = [budgetWords(budget), limitWords(limit)].filter((w): w is string => w !== null);
   return words.length > 0 ? words.join(" · ") : null;
 }
+
+/**
+ * Whether a statement's saved rows are its whole bill, so its Spent can be
+ * judged. False when only the rows once added are on file, or when no row
+ * is on file though the bill had charges (imported before rows were kept).
+ */
+export function rowsKeptFor(counts: { partial: boolean } | undefined, billedCharges: number): boolean {
+  return counts ? !counts.partial : !(billedCharges > 0);
+}

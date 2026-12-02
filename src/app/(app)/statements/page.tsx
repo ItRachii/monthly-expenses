@@ -37,6 +37,11 @@ export default async function StatementsPage({
   if (!statementsEnabled()) notFound();
   const user = await requireUser();
   const sp = await searchParams;
+  // A card reminder opened from a push or the list carries its id: mark it read.
+  const opened = positiveInt(one(sp.n));
+  if (opened !== null) {
+    await prisma.notification.updateMany({ where: { id: opened, recipientEmail: user.email, type: "card_due", isRead: false }, data: { isRead: true } });
+  }
 
   // Every tab's data, each loaded once: the tabs switch in the browser.
   const [cards, groups, loans, span, counts, looseEmis, review, incomeHistory] = await Promise.all([

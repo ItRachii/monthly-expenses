@@ -162,7 +162,11 @@ function CardBlock({ card }: { card: CardReview }) {
               Cancel
             </button>
           </div>
-          <p className="text-xs text-muted">Applies from this statement on. Earlier statements keep their budget.</p>
+          <p className="text-xs text-muted">
+            {latest.budget === null
+              ? "Applies to every statement of this card."
+              : "Applies from this statement on. Earlier statements keep their budget."}
+          </p>
           {error ? <div className="alert-error">{error}</div> : null}
         </form>
       ) : null}

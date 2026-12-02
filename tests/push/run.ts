@@ -55,7 +55,7 @@ check("card due: title", due.title === "Card statements", due.title);
 check("card due: tag", due.tag === "card-due-5", due.tag);
 const groupPush = buildPushPayload({ groupId: "g1", groupName: "Goa", message: "x", url: "/g/g1", unread: 0 });
 check("group push: unchanged", groupPush.title === "Goa" && groupPush.tag === "group-g1");
-check("card due: link", notificationHref({ id: 9, groupId: null, target: { kind: "card", cardId: "c1", statementId: 5 } }) === "/statements?tab=overview&card=c1");
+check("card due: link marks it read", notificationHref({ id: 9, groupId: null, target: { kind: "card", cardId: "c1", statementId: 5 } }) === "/statements?tab=overview&card=c1&n=9");
 check("card due: target read back", JSON.stringify(parseTarget({ kind: "card", cardId: "c1", statementId: 5 })) === JSON.stringify({ kind: "card", cardId: "c1", statementId: 5 }));
 check("card due: bad target refused", parseTarget({ kind: "card", cardId: "", statementId: 5 }) === null && parseTarget({ kind: "card", cardId: "c1", statementId: 1.5 }) === null);
 check("no group, no target: list", notificationHref({ id: 9, groupId: null, target: null }) === "/notifications");
