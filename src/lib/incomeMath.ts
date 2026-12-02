@@ -119,3 +119,62 @@ export function incomeMonthOptions(currentMonth: string, count = 24): string[] {
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
   });
 }
+
+export const INCOME_KINDS = ["regular", "bonus", "interest", "gift", "returns", "other"] as const;
+export type IncomeKind = (typeof INCOME_KINDS)[number];
+
+export const INCOME_KIND_LABELS: Record<IncomeKind, string> = {
+  regular: "Regular (this month only)",
+  bonus: "Bonus or award",
+  interest: "Interest",
+  gift: "Gift",
+  returns: "Investment returns",
+  other: "Other",
+};
+
+/** One dated income entry for a month (YYYY-MM). */
+export interface IncomeItem {
+  id: number;
+  month: string;
+  kind: IncomeKind;
+  amount: number;
+  note: string | null;
+}
+
+/** The month's own regular entry if there is one, else the repeating income. */
+export function regularForMonth(history: IncomeEntry[], items: IncomeItem[], month: string): number | null {
+  const own = items.find((i) => i.month === month && i.kind === "regular");
+  return own ? own.amount : incomeForMonth(history, month);
+}
+
+/** Sum of the month's non-regular entries. */
+export function extrasForMonth(items: IncomeItem[], month: string): number {
+  return round2(items.filter((i) => i.month === month && i.kind !== "regular").reduce((s, i) => s + i.amount, 0));
+}
+
+/** Regular plus extras; null only when there is no regular income and no extras. */
+export function totalForMonth(history: IncomeEntry[], items: IncomeItem[], month: string): number | null {
+  const regular = regularForMonth(history, items, month);
+  const hasExtras = items.some((i) => i.month === month && i.kind !== "regular");
+  if (regular === null && !hasExtras) return null;
+  return round2((regular ?? 0) + extrasForMonth(items, month));
+}
+
+export function previousMonth(month: string): string {
+  return incomeMonthOptions(month, 1)[1];
+}
+
+/**
+ * The month to ask "any other income?" about, or null. Asked once per month,
+ * about the month just ended, and only when no other income prompt is showing.
+ */
+export function extraIncomeQuestion(
+  asked: string | null,
+  hasIncome: boolean,
+  prompt: IncomePrompt,
+  currentMonth: string,
+): string | null {
+  if (!hasIncome || prompt !== "none") return null;
+  const prev = previousMonth(currentMonth);
+  return asked === null || asked < prev ? prev : null;
+}

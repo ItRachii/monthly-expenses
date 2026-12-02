@@ -2,11 +2,20 @@
 // `npm run test:money`.
 import { computeNets, paidFor, parseShares, payersOf, shareFor, simplifyDebts } from "../../src/lib/settlementMath";
 import {
+  INCOME_KINDS,
+  INCOME_KIND_LABELS,
   REMIND_LATER_MS,
+  extraIncomeQuestion,
+  extrasForMonth,
   incomeForMonth,
   incomeMonthOptions,
   incomePromptFor,
   monthFinance,
+  previousMonth,
+  regularForMonth,
+  totalForMonth,
+  type IncomeItem,
+  type IncomeKind,
 } from "../../src/lib/incomeMath";
 
 let failures = 0;
@@ -95,6 +104,27 @@ check("prompt: later, signed in again", incomePromptFor(user("later", ago(3_600_
 check("prompt: later, a day on", incomePromptFor(user("later", ago(REMIND_LATER_MS), null), false, now) === "popup");
 const opts = incomeMonthOptions("2026-02", 3);
 check("month options", same(opts, ["2026-02", "2026-01", "2025-12", "2025-11"]), opts.join(","));
+
+const h2 = [{ month: "2026-02", amount: 50000 }, { month: "2026-07", amount: 60000 }];
+const it = (id: number, month: string, kind: IncomeKind, amount: number): IncomeItem => ({ id, month, kind, amount, note: null });
+const items = [it(1, "2026-06", "regular", 42000), it(2, "2026-06", "interest", 8400), it(3, "2026-06", "gift", 5000.5), it(4, "2026-08", "bonus", 10000)];
+check("regular: the month's own", regularForMonth(h2, items, "2026-06") === 42000);
+check("regular: own amount does not carry", regularForMonth(h2, items, "2026-07") === 60000);
+check("regular: none at all", regularForMonth([], [], "2026-06") === null);
+check("regular: own zero", regularForMonth(h2, [it(9, "2026-05", "regular", 0)], "2026-05") === 0);
+check("extras: sum", extrasForMonth(items, "2026-06") === 13400.5);
+check("extras: none", extrasForMonth(items, "2026-07") === 0);
+check("total: regular plus extras", totalForMonth(h2, items, "2026-06") === 55400.5);
+check("total: extras only", totalForMonth([], [it(1, "2026-06", "gift", 5000)], "2026-06") === 5000);
+check("total: nothing", totalForMonth([], [], "2026-06") === null);
+check("total: no entries equals today", ["2026-01", "2026-06", "2026-07", "2027-01"].every((m) => totalForMonth(h2, [], m) === incomeForMonth(h2, m)));
+check("labels: all kinds", INCOME_KINDS.every((k) => INCOME_KIND_LABELS[k].length > 0) && INCOME_KIND_LABELS.regular === "Regular (this month only)");
+check("previous month: year edge", previousMonth("2027-01") === "2026-12");
+check("question: due", extraIncomeQuestion("2026-10", true, "none", "2026-12") === "2026-11");
+check("question: never asked", extraIncomeQuestion(null, true, "none", "2026-12") === "2026-11");
+check("question: already asked", extraIncomeQuestion("2026-11", true, "none", "2026-12") === null);
+check("question: no income", extraIncomeQuestion(null, false, "none", "2026-12") === null);
+check("question: popup showing", extraIncomeQuestion(null, true, "popup", "2026-12") === null);
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);
