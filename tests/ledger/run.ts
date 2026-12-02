@@ -1,0 +1,153 @@
+// Unit checks for the card spends ledger (no database). Run with `npm run test:ledger`.
+import { canSelect, cleanNotMineName, countStatementLines, filterLines, groupByMonth, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statementCountsText, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
+import type { StatementRow } from "../../src/lib/statements/types";
+
+let failures = 0;
+const check = (name: string, ok: boolean, detail = "") => {
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? " | " + detail : ""}`);
+  if (!ok) failures++;
+};
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const line = (over: Partial<LedgerLine>): LedgerLine => ({
+  position: 0, kind: "domestic", date: "2026-11-10", description: "SOME SHOP", amount: 100, credit: false,
+  parts: [{ kind: "base", label: "Purchase", amount: 100 }], foreign: null, instalment: null,
+  loanKey: null, loanLast4: null, instalmentNo: null, category: "Shopping",
+  id: 1, statementId: 1, cardId: "c1", period: "2026-11", gstPending: false,
+  expense: null, linked: false, notMineFor: null,
+  ...over,
+});
+const ALL: LedgerFilter = { cardId: null, month: null, status: "all", kind: "all", search: "" };
+
+const base: StatementRow = {
+  id: "r1", kind: "domestic", date: "2026-11-10", description: "SOME SHOP", total: 100, credit: false,
+  parts: [{ kind: "base", label: "Purchase", amount: 100 }], foreign: null, installment: null, loan: null,
+  gstFor: null, untraced: false, taxRef: null, taxRefKey: null, category: "Shopping", page: 1,
+};
+const emiRow: StatementRow = {
+  ...base, kind: "emi", installment: "4 of 12", total: 1000,
+  loan: { token: null, key: "l_abcdefghijklmnop", last4: "8470", instalmentNo: 4 },
+};
+const gstRow: StatementRow = { ...base, parts: [{ kind: "gst", label: "GST", amount: 18 }], total: 18 };
+
+// rowToLine drops reference tokens and keys from parts, keeps amounts.
+const p = rowToLine({ ...emiRow, parts: [{ kind: "interest", label: "Interest", amount: 120, ref: "[ref:ab12]", refKey: "r_x" }] }, 3, 2);
+check("rowToLine: parts carry no refs", same(p.parts, [{ kind: "interest", label: "Interest", amount: 120 }]));
+check("rowToLine: untraced key only when untraced", rowToLine({ ...gstRow, untraced: true, taxRefKey: "r_k" }, 0, 1).untracedRefKey === "r_k" && rowToLine({ ...gstRow, untraced: false, taxRefKey: "r_k" }, 0, 1).untracedRefKey === null);
+check("rowToLine: loan", p.loanKey === emiRow.loan!.key && p.instalmentNo === emiRow.loan!.instalmentNo && p.position === 3 && p.occurrence === 2);
+check("rowToLine: amount and instalment", p.amount === 1000 && p.instalment === "4 of 12" && p.loanLast4 === "8470");
+
+check("status: credit wins", statusOf(line({ credit: true, notMineFor: "Dad" })).kind === "credit");
+check("status: personal", statusOf(line({ expense: { id: 1, group: null, canEdit: true } })).kind === "personal");
+check("status: group", same(statusOf(line({ expense: { id: 1, group: { id: "g", name: "Goa trip" }, canEdit: true } })), { kind: "group", id: "g", name: "Goa trip" }));
+check("status: not mine", same(statusOf(line({ notMineFor: "Dad" })), { kind: "notMine", for: "Dad" }));
+check("status: expense deleted returns to not added", statusOf(line({ expense: null })).kind === "notAdded");
+check("select: only not added", canSelect(line({})) && !canSelect(line({ credit: true })) && !canSelect(line({ notMineFor: "Dad" })) && !canSelect(line({ expense: { id: 1, group: null, canEdit: true } })));
+
+// Credits are in no total.
+const t = ledgerTotals([line({ amount: 640, expense: { id: 1, group: null, canEdit: true } }), line({ amount: 4200, expense: { id: 2, group: { id: "g", name: "G" }, canEdit: true } }), line({ amount: 1150, notMineFor: "Dad" }), line({ amount: 649 }), line({ amount: 30000, credit: true })]);
+check("totals", same(t, { charged: 6639, personal: 640, groups: 4200, notMine: 1150, notAdded: 649 }));
+
+// A row files under its own date, not the statement period.
+const dec = line({ date: "2026-12-28", period: "2027-01" }), jan = line({ date: "2027-01-03", period: "2027-01" });
+check("filter: month is the row date", same(filterLines([dec, jan], { ...ALL, month: "12" }).map((l) => l.date), ["2026-12-28"]));
+check("group by month", same(groupByMonth([dec, jan]).map((g) => g.month), ["2027-01", "2026-12"]));
+check("filter: status group", filterLines([line({}), line({ expense: { id: 2, group: { id: "g", name: "G" }, canEdit: true } }), line({ expense: { id: 3, group: { id: "h", name: "H" }, canEdit: true } })], { ...ALL, status: { groupId: "g" } }).length === 1);
+check("filter: search is case-blind on description", filterLines([line({ description: "SWIGGY Bangalore" })], { ...ALL, search: "swig" }).length === 1);
+
+// Extra checks.
+check("group by month: charged skips credits", groupByMonth([line({ amount: 50 }), line({ amount: 70.1 }), line({ amount: 999, credit: true })])[0].charged === 120.1);
+check("filter: card and kind", filterLines([line({ cardId: "c2" }), line({ kind: "emi" })], { ...ALL, cardId: "c1", kind: "domestic" }).length === 0 && filterLines([line({ cardId: "c2" }), line({})], { ...ALL, cardId: "c1" }).length === 1);
+check("filter: personal, notMine, notAdded", filterLines([line({ expense: { id: 1, group: null, canEdit: true } }), line({ notMineFor: "Dad" }), line({}), line({ credit: true })], { ...ALL, status: "personal" }).length === 1
+  && filterLines([line({ notMineFor: "Dad" }), line({})], { ...ALL, status: "notMine" }).length === 1
+  && filterLines([line({ notMineFor: "Dad" }), line({}), line({ credit: true })], { ...ALL, status: "notAdded" }).length === 1);
+
+// Matching incoming rows to lines on file.
+const inc = (index: number, date: string, amount: number, key: string, credit = false) => ({ index, date, amount, key, credit });
+const st = (id: number, date: string, amount: number, importKey: string | null, o: Partial<StoredLine> = {}): StoredLine => ({ id, date, amount, importKey, statementId: 7, hasExpense: false, notMine: false, credit: false, ...o });
+
+let m = matchLines([inc(0, "2026-11-03", 200, "K1")], [st(10, "2026-11-03", 200, "K1")], 7);
+check("match: same file again, by key", same([...m.update], [[0, 10]]) && m.create.length === 0 && m.remove.length === 0);
+
+// PDF then CSV. Keys differ, day and amount agree.
+m = matchLines([inc(0, "2026-11-03", 200, "CSV1")], [st(10, "2026-11-03", 200, "PDF1", { hasExpense: true })], 7);
+check("match: other file type keeps the line and its expense", same([...m.update], [[0, 10]]) && m.create.length === 0);
+
+// Two identical coffees stay two lines.
+m = matchLines([inc(0, "2026-11-03", 200, "A1"), inc(1, "2026-11-03", 200, "A2")], [st(10, "2026-11-03", 200, "A1"), st(11, "2026-11-03", 200, "A2")], 7);
+check("match: twins keep apart", same([...m.update], [[0, 10], [1, 11]]));
+m = matchLines([inc(0, "2026-11-03", 200, "B1"), inc(1, "2026-11-03", 200, "B2")], [st(10, "2026-11-03", 200, "A1")], 7);
+check("match: second twin is new", same([...m.update], [[0, 10]]) && same(m.create, [1]));
+
+m = matchLines([inc(0, "2026-11-03", 200, "K1")], [st(10, "2026-11-03", 200, null)], 7);
+check("match: legacy line without a key", same([...m.update], [[0, 10]]));
+
+m = matchLines([], [st(10, "2026-11-01", 50, "K1"), st(11, "2026-11-02", 60, "K2", { hasExpense: true }), st(12, "2026-11-02", 70, "K3", { notMine: true }), st(13, "2026-10-02", 80, "K4", { statementId: 6 })], 7);
+check("match: only this statement's unsorted leftovers go", same(m.remove, [10]));
+
+m = matchLines([inc(0, "2026-11-03", 200.004, "X")], [st(10, "2026-11-03", 200, null)], 7);
+check("match: amounts compare in paise", m.update.get(0) === 10);
+
+// A purchase and its reversal on the same day for the same amount, read
+// again from another file type in the other order: each keeps its own line.
+m = matchLines(
+  [inc(0, "2026-11-03", 500, "CSV-R", true), inc(1, "2026-11-03", 500, "CSV-P")],
+  [st(10, "2026-11-03", 500, "PDF-P", { hasExpense: true }), st(11, "2026-11-03", 500, "PDF-R", { credit: true })],
+  7,
+);
+check("match: purchase pairs with purchase, credit with credit", m.update.get(1) === 10 && m.update.get(0) === 11 && m.create.length === 0);
+m = matchLines([inc(0, "2026-11-03", 500, "K1", true)], [st(10, "2026-11-03", 500, "K1")], 7);
+check("match: a key match with another credit flag is not paired", !m.update.has(0) && same(m.create, [0]));
+
+// Stored lines in any order still pair nth to nth by id.
+m = matchLines(
+  [inc(0, "2026-11-03", 200, "N0"), inc(1, "2026-11-03", 200, "N1"), inc(2, "2026-11-03", 200, "N2"), inc(3, "2026-11-03", 200, "N3")],
+  [st(12, "2026-11-03", 200, "S12"), st(10, "2026-11-03", 200, "S10"), st(13, "2026-11-03", 200, "S13"), st(11, "2026-11-03", 200, "S11")],
+  7,
+);
+check("match: shuffled stored lines pair by id", same([...m.update], [[0, 10], [1, 11], [2, 12], [3, 13]]));
+
+// The key pass finishes before the day-and-amount pass.
+m = matchLines([inc(0, "2026-11-03", 200, "K2"), inc(1, "2026-11-03", 200, "K1")], [st(10, "2026-11-03", 200, "K1"), st(11, "2026-11-03", 200, "K2")], 7);
+check("match: key pass before day and amount", m.update.get(0) === 11 && m.update.get(1) === 10);
+
+// Two stored lines sharing a key, and two incoming rows with that key.
+m = matchLines([inc(0, "2026-11-03", 200, "D"), inc(1, "2026-11-03", 200, "D")], [st(10, "2026-11-03", 200, "D"), st(11, "2026-11-03", 200, "D")], 7);
+check("match: duplicate stored keys pair one to one", same([...m.update], [[0, 10], [1, 11]]) && m.create.length === 0);
+
+check("header: needs four digits", validateStatementHeader({ bank: "hdfc", last4: "70", period: "2026-11" }) === "Enter the last four digits of the card.");
+check("header: needs a month", validateStatementHeader({ bank: "hdfc", last4: "7043", period: "" }) === "Pick the statement month.");
+check("header: unknown bank", validateStatementHeader({ bank: "sbi", last4: "7043", period: "2026-11" }) === "Unknown bank.");
+check("header: ok", validateStatementHeader({ bank: "icici", last4: "2210", period: "2026-11" }) === null);
+
+check("not mine: trims and collapses", cleanNotMineName("  Dad   and  Mom ") === "Dad and Mom");
+check("not mine: empty is refused", cleanNotMineName("   ") === null);
+check("not mine: 40 at most", cleanNotMineName("x".repeat(60))!.length === 40);
+
+check("tenure: parsed", tenureFromInstalment("4 of 12") === 12 && tenureFromInstalment(null) === null && tenureFromInstalment("4") === null);
+const s = (last4: string) => ({ last4, type: "Smart EMI", bookedOn: null, amount: 80000, tenureMonths: 12, ratePct: 15, principalOutstanding: 48200, remainingMonths: 8 });
+check("summary: one match", loanSummaryFor("8470", [s("8470"), s("1193")])?.principalOutstanding === 48200);
+check("summary: shared digits are skipped", loanSummaryFor("8470", [s("8470"), s("8470")]) === null);
+const ins = [1, 2, 3, 4].map((n) => ({ instalmentNo: n, date: `2026-${String(7 + n).padStart(2, "0")}-05`, principal: 6000, interest: 900, gst: n < 4 ? 162 : null, period: `2026-${String(7 + n).padStart(2, "0")}` }));
+const pr = loanProgress(ins, 12, "2026-11");
+check("progress: counts and money", pr.paidCount === 4 && pr.monthly === 6900 && same(pr.paid, { principal: 24000, interest: 3600, gst: 486, total: 28086 }));
+check("progress: ends", pr.endsOn === "2027-07" && pr.active);
+check("progress: ended", !loanProgress(ins, 4, "2026-12").active);
+check("progress: unknown tenure", loanProgress(ins, null, "2026-11").endsOn === null && loanProgress(ins, null, "2026-11").active);
+
+const cl = (statementId: number, over: Partial<{ hasExpense: boolean; notMine: boolean; credit: boolean; hasParts: boolean }> = {}) => ({
+  statementId, hasExpense: false, notMine: false, credit: false, hasParts: true, ...over,
+});
+const counts = countStatementLines([
+  cl(1, { hasExpense: true }), cl(1, { hasExpense: true }), cl(1, { notMine: true }), cl(1), cl(1, { credit: true }),
+  cl(2, { hasExpense: true, hasParts: false }), cl(2, { hasExpense: true, hasParts: false }),
+  cl(3, { hasExpense: true, hasParts: false }), cl(3, { hasExpense: true }),
+]);
+check("counts: rows include credits", same(counts.get(1), { rows: 5, added: 2, notMine: 1, notAdded: 1, partial: false }));
+check("counts: legacy statement is partial", counts.get(2)?.partial === true && counts.get(2)?.added === 2);
+check("counts: one full line is not partial", counts.get(3)?.partial === false);
+check("counts: no lines, no entry", !counts.has(4));
+check("counts text: full", statementCountsText({ rows: 42, added: 30, notMine: 2, notAdded: 10, partial: false }) === "42 rows · 30 added · 2 not mine · 10 not added");
+check("counts text: zeros left out", statementCountsText({ rows: 1, added: 0, notMine: 0, notAdded: 0, partial: false }) === "1 row" && statementCountsText({ rows: 3, added: 3, notMine: 0, notAdded: 0, partial: true }) === "3 rows · 3 added");
+
+process.exit(failures ? 1 : 0);

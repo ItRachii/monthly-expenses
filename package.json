@@ -14,6 +14,7 @@
     "test:money": "tsx tests/money/run.ts",
     "test:landing": "tsx tests/landing/run.ts",
     "test:duplicates": "tsx tests/duplicates/run.ts",
+    "test:ledger": "tsx tests/ledger/run.ts",
     "test:scanner": "tsx tests/scanner/run.ts",
     "test:metrics": "tsx tests/metrics/run.ts",
     "test:receipt": "tsx tests/receipt/run.ts",
