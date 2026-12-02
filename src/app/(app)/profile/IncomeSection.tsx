@@ -74,6 +74,7 @@ export function IncomeSection({
     if (revealed) {
       setRevealed(null);
       setChanging(false);
+      setChangeAmount("");
       return;
     }
     startTransition(async () => {
@@ -316,6 +317,7 @@ export function IncomeSection({
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);
+            setError(null);
             startTransition(reload);
           }}
         />
