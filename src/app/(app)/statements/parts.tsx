@@ -1,22 +1,16 @@
 "use client";
 
 // Pieces of the statement screens. The import screen uses SummaryGrid and
-// UnsupportedBankDialog; the others serve the screen that sorts the lines.
-import { useState } from "react";
-import type { ParsedStatement, StatementRow } from "@/lib/statements/types";
+// UnsupportedBankDialog; the others serve Spends, the screen that sorts the lines.
+import { useState, type ReactNode } from "react";
+import type { ParsedStatement } from "@/lib/statements/types";
+import type { LedgerLine } from "@/lib/statements/ledger";
 import type { DuplicateView } from "@/lib/statementDuplicates";
-import { CategorySelect } from "@/components/CategorySelect";
 import { Modal } from "@/components/Modal";
 import { findCategory, formatCategory } from "@/lib/constants";
 import { formatINR, shortDate } from "@/lib/format";
 
 const dayLabel = (iso: string) => shortDate(iso, { year: false });
-
-/** What to do with a ticked row that is already on record. "add" is only offered for likely matches. */
-export type Choice = "skip" | "replace" | "add";
-
-/** Where an expense on record lives, for labels: "Personal" or the group's name. */
-export const placeOf = (d: DuplicateView) => d.existing.group?.name ?? "Personal";
 
 export function SummaryGrid({ summary }: { summary: NonNullable<ParsedStatement["summary"]> }) {
   const money = (n: number | null) => (n === null ? "not printed" : formatINR(n));
@@ -48,19 +42,22 @@ export function SummaryGrid({ summary }: { summary: NonNullable<ParsedStatement[
   );
 }
 
-/** A row opened up: its breakdown, loan or GST notes, and its category. */
+/**
+ * A statement line opened up: its breakdown, the exchange rate, loan or GST
+ * notes, and the statement it belongs to. Actions go in `children`.
+ */
 export function RowDetails({
-  row,
-  isAdded,
-  category,
-  categories,
-  onCategory,
+  line,
+  loanName,
+  statement,
+  children,
 }: {
-  row: StatementRow;
-  isAdded: boolean;
-  category: string;
-  categories: string[];
-  onCategory: (c: string) => void;
+  line: LedgerLine;
+  /** The loan's name for an EMI line, or null when the loan is not on record. */
+  loanName: string | null;
+  /** "HDFC ••7043, Nov 2026", or null when not known. */
+  statement: string | null;
+  children?: ReactNode;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -68,54 +65,42 @@ export function RowDetails({
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Breakdown</div>
         <table className="w-full text-sm">
           <tbody>
-            {row.parts.map((p, i) => (
+            {line.parts.map((p, i) => (
               <tr key={i}>
                 <td className="py-0.5 pr-3 text-muted">{p.label}</td>
-                <td className="py-0.5 text-right">{formatINR(p.amount)}</td>
+                <td className="py-0.5 text-right tabular-nums">{formatINR(p.amount)}</td>
               </tr>
             ))}
             <tr className="border-t border-ink/10 font-semibold">
               <td className="pt-1 pr-3">Total</td>
-              <td className="pt-1 text-right">{formatINR(row.total)}</td>
+              <td className="pt-1 text-right tabular-nums">{formatINR(line.amount)}</td>
             </tr>
           </tbody>
         </table>
-        {row.foreign ? (
+        {line.foreign ? (
           <div className="mt-2 space-y-0.5 text-xs text-muted">
             <div>
-              {row.foreign.currency} {row.foreign.amount.toFixed(2)} at ₹{row.foreign.rate.toFixed(2)} per {row.foreign.currency}
+              {line.foreign.currency} {line.foreign.amount.toFixed(2)} at ₹{line.foreign.rate.toFixed(2)} per {line.foreign.currency}
             </div>
             <div>
-              Effective rate with markup and GST: ₹{row.foreign.effectiveRate.toFixed(2)} per {row.foreign.currency}
+              Effective rate with markup and GST: ₹{line.foreign.effectiveRate.toFixed(2)} per {line.foreign.currency}
             </div>
           </div>
         ) : null}
-        {row.kind === "emi" ? (
+        {line.kind === "emi" ? (
           <div className="mt-2 text-xs text-muted">
-            Loan …{row.loan?.last4 ?? "?"}
-            {row.loan?.instalmentNo ? ` · instalment #${row.loan.instalmentNo}` : ""}
-            {row.parts.some((p) => p.kind === "gst")
-              ? ""
-              : ". GST on this interest is billed in a later statement and will be traced back here by its reference."}
-          </div>
-        ) : null}
-        {row.gstFor ? (
-          <div className="mt-2 text-xs text-muted">
-            Belongs to instalment #{row.gstFor.instalmentNo ?? "?"} of loan …{row.gstFor.loanLast4 ?? "?"}, billed on {row.gstFor.date}
-            {row.gstFor.matchedBy === "ref" ? ", matched by its reference." : ", matched by date and amount."}
-          </div>
-        ) : null}
-        {row.untraced ? (
-          <div className="mt-2 text-xs text-warning">
-            Cites a reference that is not on record. Upload the statement that billed the charge it taxes. You can add this row now: the
-            expense carries a warning until that statement is uploaded, and is then traced to its instalment by the reference and renamed.
+            {loanName ?? `Loan ••${line.loanLast4 ?? "?"}`}
+            {line.instalmentNo ? ` · instalment ${line.instalmentNo}` : ""}
+            {line.parts.some((p) => p.kind === "gst") ? "" : ". GST on this interest is billed in a later statement."}
           </div>
         ) : null}
       </div>
-      <div>
-        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Category</div>
-        {isAdded ? <div className="text-sm">{category}</div> : <CategorySelect categories={categories} value={category} onChange={onCategory} />}
-        <div className="mt-2 text-xs text-muted">Date: {row.date}</div>
+      <div className="space-y-1 text-sm">
+        <div className="text-xs font-semibold uppercase tracking-wide text-muted">Statement</div>
+        <div>{statement ?? "Unknown statement"}</div>
+        <div className="text-xs text-muted">Date: {shortDate(line.date)}</div>
+        {line.linked ? <div className="text-xs text-muted">Linked to an expense you entered by hand.</div> : null}
+        {children ? <div className="pt-2">{children}</div> : null}
       </div>
     </div>
   );
@@ -225,45 +210,40 @@ export function UnsupportedBankDialog({
   );
 }
 
+/** A ticked line held back because it may already be an expense on record. */
+export interface DuplicateItem {
+  line: LedgerLine;
+  how: "exact" | "likely";
+  existing: DuplicateView["existing"];
+}
+
 /**
- * Asks what to do with ticked rows that are already expenses: replace the
- * expense on record with this read (it stays where it is, no second copy)
- * or skip the row. New rows in the batch are added either way.
+ * Lines that may already be expenses on record. Each can be linked to that
+ * expense; one that only looks the same can also be added anyway. A line
+ * left here stays Not added.
  */
 export function DuplicatesDialog({
-  review,
+  items,
   destination,
   pending,
   error,
-  onChoice,
-  onAll,
-  onCancel,
-  onConfirm,
+  onLink,
+  onAddAnyway,
+  onClose,
 }: {
-  review: { rows: StatementRow[]; dups: Map<string, DuplicateView>; choice: Map<string, Choice> };
+  items: DuplicateItem[];
+  /** "Personal" or the group's name the other rows went to. */
   destination: string;
   pending: boolean;
-  /** Why adding failed: shown here, as the page's own message sits behind the dialog. */
+  /** Why an action failed: shown here, as the page's own message sits behind the dialog. */
   error: string | null;
-  onChoice: (rowId: string, c: Choice) => void;
-  onAll: (c: Choice) => void;
-  onCancel: () => void;
-  onConfirm: () => void;
+  onLink: (item: DuplicateItem) => void;
+  onAddAnyway: (item: DuplicateItem) => void;
+  onClose: () => void;
 }) {
-  const dupRows = review.rows.filter((r) => review.dups.has(r.id));
-  const fresh = review.rows.length - dupRows.length;
-  const replacing = [...review.choice.values()].filter((c) => c === "replace").length;
-  const keeping = [...review.choice.values()].filter((c) => c === "add").length;
-  const skipping = dupRows.length - replacing - keeping;
-  const adding = fresh + keeping;
-  const action =
-    adding + replacing === 0
-      ? "Skip them"
-      : [adding > 0 ? `Add ${adding} new` : "", replacing > 0 ? `replace ${replacing}` : ""].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase());
-
   return (
-    // Nothing closes it while the rows are saved.
-    <Modal width="36rem" labelledBy="dups-title" describedBy="dups-text" keepOpen={pending} onClose={onCancel}>
+    // Nothing closes it while a row is saved.
+    <Modal width="36rem" labelledBy="dups-title" describedBy="dups-text" keepOpen={pending} onClose={onClose}>
       <div
         // Phones scroll the whole popup; wider screens keep the header and
         // buttons still and scroll the list.
@@ -272,69 +252,43 @@ export function DuplicatesDialog({
       >
         <div className="space-y-1">
           <h2 id="dups-title" className="section-title">
-            {dupRows.length === 1 ? "1 of these is already added" : `${dupRows.length} of these are already added`}
+            {items.length === 1 ? "1 row may already be on record" : `${items.length} rows may already be on record`}
           </h2>
           <p id="dups-text" className="text-sm text-muted">
-            <strong className="text-ink">Replace</strong> overwrites the expense on record with this row (date, amount, description, category), where
-            it is, with no second copy. <strong className="text-ink">Skip</strong> leaves it as it is. A row that only looks the same can also be kept
-            as a separate expense.
-            {fresh > 0 ? ` The ${fresh} new row${fresh === 1 ? "" : "s"} go${fresh === 1 ? "es" : ""} to ${destination} either way.` : ""}
+            <strong className="text-ink">Link to it</strong> ties the row to the expense on record and changes nothing on that expense.{" "}
+            <strong className="text-ink">Add anyway</strong> adds it to {destination} as a new expense. A row you leave stays Not added.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted">For all:</span>
-          <button type="button" className="chip-btn" disabled={pending} onClick={() => onAll("skip")}>
-            Skip all
-          </button>
-          <button type="button" className="chip-btn" disabled={pending} onClick={() => onAll("replace")}>
-            Replace all
-          </button>
-        </div>
-
         <ul className="-mx-1 shrink-0 divide-y divide-ink/[0.06] rounded-xl border border-ink/10 sm:min-h-0 sm:flex-1 sm:shrink sm:overflow-y-auto">
-          {dupRows.map((r) => {
-            const d = review.dups.get(r.id)!;
-            const choice = review.choice.get(r.id) ?? "skip";
-            const options: Choice[] = d.how === "exact" ? ["skip", "replace"] : ["skip", "replace", "add"];
-            const elsewhere = placeOf(d) !== destination;
-            return (
-              <li key={r.id} className="space-y-2 px-3 py-2.5" data-dup-row>
-                <div className="flex items-baseline gap-3">
-                  <span className="w-14 shrink-0 text-xs text-muted">{dayLabel(r.date)}</span>
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={r.description}>
-                    {r.description}
-                  </span>
-                  <span className="shrink-0 text-sm font-semibold tabular-nums">{formatINR(r.total)}</span>
+          {items.map((d) => (
+            <li key={d.line.id} className="space-y-2 px-3 py-2.5" data-dup-row>
+              <div className="flex items-baseline gap-3">
+                <span className="w-14 shrink-0 text-xs text-muted">{dayLabel(d.line.date)}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium" title={d.line.description}>
+                  {d.line.description}
+                </span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums">{formatINR(d.line.amount)}</span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pl-[4.25rem] max-sm:pl-0">
+                <p className="min-w-0 text-xs text-muted">
+                  {d.how === "exact" ? "Already added from this row." : "Same day and amount, already on record."} In{" "}
+                  <span className="font-medium text-ink/80">{d.existing.group?.name ?? "Personal"}</span>
+                  {d.existing.item !== d.line.description ? ` as "${d.existing.item}"` : ""}.
+                </p>
+                <div className="flex shrink-0 gap-2">
+                  <button type="button" className="chip-btn" disabled={pending} onClick={() => onLink(d)}>
+                    Link to it
+                  </button>
+                  {d.how === "likely" ? (
+                    <button type="button" className="chip-btn" disabled={pending} onClick={() => onAddAnyway(d)}>
+                      Add anyway
+                    </button>
+                  ) : null}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pl-[4.25rem] max-sm:pl-0">
-                  <p className="min-w-0 text-xs text-muted">
-                    {d.how === "exact" ? "Same row, already read from this statement." : "Same day and amount, already on record."} In{" "}
-                    <span className="font-medium text-ink/80">{placeOf(d)}</span>
-                    {d.existing.item !== r.description ? ` as "${d.existing.item}"` : ""}
-                    {elsewhere && choice === "replace" ? `; replacing keeps it in ${placeOf(d)}` : ""}.
-                  </p>
-                  <div role="radiogroup" aria-label={`What to do with ${r.description}`} className="inline-flex shrink-0 rounded-lg border border-ink/10 p-0.5">
-                    {options.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        role="radio"
-                        aria-checked={choice === c}
-                        disabled={pending}
-                        onClick={() => onChoice(r.id, c)}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                          choice === c ? (c === "replace" ? "bg-warning/15 text-warning" : "bg-ink/10 text-ink") : "text-muted hover:text-ink"
-                        }`}
-                      >
-                        {c === "skip" ? "Skip" : c === "replace" ? "Replace" : "Keep both"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </li>
-            );
-          })}
+              </div>
+            </li>
+          ))}
         </ul>
 
         {error ? (
@@ -343,15 +297,9 @@ export function DuplicatesDialog({
           </div>
         ) : null}
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
-          <span className="text-xs text-muted sm:mr-auto" aria-live="polite">
-            {adding} new · {replacing} to replace · {skipping} to skip
-          </span>
-          <button type="button" className="btn-secondary whitespace-nowrap" disabled={pending} onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="button" className="btn-primary whitespace-nowrap" data-autofocus disabled={pending} onClick={onConfirm}>
-            {pending ? "Saving…" : action}
+        <div className="flex justify-end">
+          <button type="button" className="btn-secondary whitespace-nowrap" data-autofocus disabled={pending} onClick={onClose}>
+            {pending ? "Saving…" : "Leave them"}
           </button>
         </div>
       </div>

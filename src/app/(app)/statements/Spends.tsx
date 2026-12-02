@@ -1,0 +1,525 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  canSelect,
+  filterLines,
+  groupByMonth,
+  ledgerTotals,
+  statusOf,
+  type LedgerFilter,
+  type LedgerLine,
+} from "@/lib/statements/ledger";
+import type { RowKind } from "@/lib/statements/types";
+import { addLinesAction, clearNotMineAction, linkLineAction, markNotMineAction, takeBackLineAction } from "@/lib/actions/statements";
+import { getAddSetupAction } from "@/lib/actions/expenses";
+import { Modal } from "@/components/Modal";
+import { CreditCardIcon, SearchIcon, XIcon } from "@/components/Icons";
+import { MONTH_SHORT, formatINR, monthLabel } from "@/lib/format";
+import { DuplicatesDialog, NewCategoryDialog, type DuplicateItem } from "./parts";
+import { SpendRow } from "./SpendRow";
+import { NotMineDialog, SpendsBar } from "./SpendsBar";
+
+export type SpendsStatus = "all" | "personal" | "notMine" | "notAdded";
+
+type Outcome = { ok: boolean; error?: string };
+
+const KINDS: { id: RowKind | "all"; label: string }[] = [
+  { id: "all", label: "All kinds" },
+  { id: "domestic", label: "Domestic" },
+  { id: "international", label: "International" },
+  { id: "emi", label: "EMI" },
+];
+
+const chip = (on: boolean) => `chip-btn ${on ? "border-primary/40 bg-primary/10" : ""}`;
+
+/**
+ * Every card spend of one year, or of one statement: filter, see where each
+ * went, and send Not-added rows to Personal or a group, or mark them Not mine.
+ */
+export function Spends({
+  lines,
+  cards,
+  groups,
+  loanNames,
+  gstReasons,
+  statementLabels,
+  year,
+  years,
+  statement,
+  initialStatus,
+  initialCard,
+  already,
+  hasStatements,
+}: {
+  lines: LedgerLine[];
+  cards: { id: string; label: string }[];
+  /** The groups the owner is in: where rows can be added. */
+  groups: { id: string; name: string }[];
+  loanNames: Record<string, string>;
+  gstReasons: Record<number, string>;
+  statementLabels: Record<number, string>;
+  year: string;
+  years: string[];
+  /** One statement's rows, whatever their dates, instead of a year. */
+  statement: number | null;
+  initialStatus: SpendsStatus;
+  initialCard: string | null;
+  /** Rows a fresh import found already on file. */
+  already: number | null;
+  hasStatements: boolean;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<LedgerFilter>({ cardId: initialCard, month: null, status: initialStatus, kind: "all", search: "" });
+  const [ticked, setTicked] = useState<Set<number>>(new Set());
+  const [cats, setCats] = useState<Record<number, string>>({});
+  const [open, setOpen] = useState<number | null>(null);
+  const [dest, setDest] = useState("personal");
+  const [categories, setCategories] = useState<string[]>([]);
+  const [dups, setDups] = useState<{ dest: string; destName: string; items: DuplicateItem[] } | null>(null);
+  const [asking, setAsking] = useState<"notMine" | "category" | null>(null);
+  const [confirmTake, setConfirmTake] = useState<LedgerLine | null>(null);
+  const [alreadyNote, setAlreadyNote] = useState(already);
+
+  // The note shows once: a reload does not bring it back.
+  useEffect(() => {
+    if (already === null) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("already");
+    window.history.replaceState(null, "", url);
+  }, [already]);
+
+  // Categories follow the destination, as on Add expense.
+  useEffect(() => {
+    let live = true;
+    getAddSetupAction(dest)
+      .then((r) => {
+        if (live && r.ok) setCategories(r.setup.categories);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [dest]);
+
+  const destinations = useMemo(() => [{ id: "personal", name: "Personal" }, ...groups], [groups]);
+  const byId = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines]);
+  const filtered = useMemo(() => filterLines(lines, filter), [lines, filter]);
+  const totals = useMemo(() => ledgerTotals(filtered), [filtered]);
+  const tickable = useMemo(() => filtered.filter(canSelect), [filtered]);
+  // Only rows on show and still Not added count as ticked.
+  const selected = tickable.filter((l) => ticked.has(l.id));
+  const selectedSum = selected.reduce((s, l) => s + l.amount, 0);
+  const months = useMemo(() => [...new Set(lines.map((l) => l.date.slice(5, 7)))].sort().reverse(), [lines]);
+  const groupsInData = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const l of lines) {
+      const s = statusOf(l);
+      if (s.kind === "group") m.set(s.id, s.name);
+    }
+    return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [lines]);
+  const notMineNames = useMemo(
+    () => [...new Set(lines.map((l) => l.notMineFor).filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b)),
+    [lines],
+  );
+  const sections =
+    statement !== null || filter.month !== null ? [{ month: null as string | null, lines: filtered, charged: null as number | null }] : groupByMonth(filtered);
+
+  const set = (patch: Partial<LedgerFilter>) => setFilter((f) => ({ ...f, ...patch }));
+  const categoryOf = (l: LedgerLine) => cats[l.id] ?? l.category;
+
+  /** Runs one action; on success clears the ticks and reloads the rows. */
+  function run(fn: () => Promise<Outcome>, after?: () => void) {
+    setError(null);
+    start(async () => {
+      const res = await fn().catch((): Outcome => ({ ok: false, error: "Could not reach the server. Try again." }));
+      if (!res.ok) {
+        setError(res.error ?? "Something went wrong.");
+        return;
+      }
+      setTicked(new Set());
+      after?.();
+      router.refresh();
+    });
+  }
+
+  /** Reloads with a new year, or without the statement, keeping the card and status. */
+  function go(nextYear: string | null) {
+    const p = new URLSearchParams();
+    if (nextYear) p.set("year", nextYear);
+    if (filter.cardId) p.set("card", filter.cardId);
+    if (typeof filter.status === "string" && filter.status !== "all") p.set("status", filter.status);
+    const q = p.toString();
+    router.push(`/statements${q ? `?${q}` : ""}`);
+  }
+
+  function add() {
+    const ids = selected.map((l) => l.id);
+    const categories = Object.fromEntries(selected.map((l) => [l.id, categoryOf(l)]));
+    const to = dest;
+    const toName = destinations.find((d) => d.id === to)?.name ?? "Personal";
+    run(async () => {
+      const res = await addLinesAction({ lineIds: ids, ctx: to, categories });
+      if (res.ok && res.needsChoice.length > 0) {
+        const items = res.needsChoice.flatMap((n) => {
+          const line = byId.get(n.lineId);
+          return line ? [{ line, how: n.how, existing: n.existing }] : [];
+        });
+        if (items.length > 0) setDups({ dest: to, destName: toName, items });
+      }
+      return res;
+    });
+  }
+
+  /** Drops a row from the duplicates list once it is dealt with; closes it when empty. */
+  function settled(lineId: number) {
+    setDups((d) => {
+      if (!d) return d;
+      const items = d.items.filter((i) => i.line.id !== lineId);
+      return items.length > 0 ? { ...d, items } : null;
+    });
+  }
+
+  function addAnyway(item: DuplicateItem) {
+    if (!dups) return;
+    const id = item.line.id;
+    const to = dups.dest;
+    run(async () => {
+      const res = await addLinesAction({ lineIds: [id], ctx: to, categories: { [id]: categoryOf(item.line) }, force: [id] });
+      if (res.ok) {
+        const again = res.needsChoice.find((n) => n.lineId === id);
+        if (again) setDups((d) => (d ? { ...d, items: d.items.map((i) => (i.line.id === id ? { ...i, how: again.how, existing: again.existing } : i)) } : d));
+        else settled(id);
+      }
+      return res;
+    });
+  }
+
+  function takeBack(l: LedgerLine) {
+    // Deleting a group expense changes the group's balances: ask first.
+    if (l.expense?.group && !l.linked) setConfirmTake(l);
+    else run(() => takeBackLineAction(l.id));
+  }
+
+  if (!hasStatements) {
+    return (
+      <div className="alert-info">
+        No card statements yet. Import one to see every spend here.{" "}
+        <Link href="/statements/import" className="font-semibold underline">
+          Import statement
+        </Link>
+      </div>
+    );
+  }
+
+  const allTicked = tickable.length > 0 && tickable.every((l) => ticked.has(l.id));
+  const groupValue = typeof filter.status === "object" ? filter.status.groupId : "";
+  const strip: [string, number][] = [
+    ["Charged", totals.charged],
+    ["Personal", totals.personal],
+    ["Groups", totals.groups],
+    ["Not mine", totals.notMine],
+    ["Not added", totals.notAdded],
+  ];
+
+  return (
+    <div className={`space-y-4 ${selected.length > 0 ? "pb-40" : ""}`}>
+      {alreadyNote ? (
+        <div className="alert-info flex items-start justify-between gap-3">
+          <span>
+            {alreadyNote === 1
+              ? "1 row was already on file and was updated, not added again."
+              : `${alreadyNote} rows were already on file and were updated, not added again.`}
+          </span>
+          <button type="button" className="shrink-0" aria-label="Dismiss" onClick={() => setAlreadyNote(null)}>
+            <XIcon className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Filters: cards, then year and month or the statement, then status, kind and search. */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Cards">
+            <button type="button" aria-pressed={filter.cardId === null} className={chip(filter.cardId === null)} onClick={() => set({ cardId: null })}>
+              All cards
+            </button>
+            {cards.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={filter.cardId === c.id}
+                className={chip(filter.cardId === c.id)}
+                onClick={() => set({ cardId: filter.cardId === c.id ? null : c.id })}
+              >
+                <CreditCardIcon className="h-4 w-4 text-muted" />
+                {c.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            {statement !== null ? (
+              <button type="button" className={chip(true)} onClick={() => go(null)} aria-label={`Statement: ${statementLabels[statement]}. Clear`}>
+                Statement: {statementLabels[statement]}
+                <XIcon className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <>
+                <label>
+                  <span className="sr-only">Year</span>
+                  <select className="select w-auto py-1.5" value={year} disabled={pending} onChange={(e) => go(e.target.value)}>
+                    {years.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span className="sr-only">Month</span>
+                  <select className="select w-auto py-1.5" value={filter.month ?? ""} onChange={(e) => set({ month: e.target.value || null })}>
+                    <option value="">All months</option>
+                    {months.map((m) => (
+                      <option key={m} value={m}>
+                        {MONTH_SHORT[Number(m) - 1]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
+            {(
+              [
+                ["all", "All"],
+                ["personal", "Personal"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={filter.status === id} className={chip(filter.status === id)} onClick={() => set({ status: id })}>
+                {label}
+              </button>
+            ))}
+            {groupsInData.length > 0 ? (
+              <label>
+                <span className="sr-only">Group</span>
+                <select
+                  className={`select w-auto rounded-full py-1.5 ${groupValue ? "border-primary/40 bg-primary/10" : ""}`}
+                  value={groupValue}
+                  onChange={(e) => set({ status: e.target.value ? { groupId: e.target.value } : "all" })}
+                >
+                  <option value="">Groups</option>
+                  {groupsInData.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {(
+              [
+                ["notMine", "Not mine"],
+                ["notAdded", "Not added"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={filter.status === id} className={chip(filter.status === id)} onClick={() => set({ status: id })}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end">
+            <label>
+              <span className="sr-only">Kind</span>
+              <select className="select w-auto py-1.5" value={filter.kind} onChange={(e) => set({ kind: e.target.value as RowKind | "all" })}>
+                {KINDS.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="relative min-w-0 flex-1 sm:max-w-[14rem]">
+              <span className="sr-only">Search</span>
+              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <input type="search" className="input py-1.5 pl-9" placeholder="Search" value={filter.search} onChange={(e) => set({ search: e.target.value })} />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {/* Totals for what the filters show. Credits are in none of them. */}
+      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5" data-totals>
+        {strip.map(([label, value], i) => (
+          <div key={label} className={`rounded-lg bg-ink/5 px-3 py-2 ${i === 0 ? "col-span-2 sm:col-span-1" : ""}`}>
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className={`tabular-nums ${i === 0 ? "text-base font-semibold" : "font-medium"}`}>{formatINR(value)}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {lines.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted">{statement !== null ? "This statement has no rows on file." : `No card spends in ${year}.`}</p>
+      ) : filtered.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted">No rows match these filters.</p>
+      ) : (
+        <div className="space-y-4">
+          <label className="flex w-fit items-center gap-2 px-3 text-sm text-muted">
+            <input
+              type="checkbox"
+              className="h-4 w-4"
+              disabled={tickable.length === 0}
+              checked={allTicked}
+              onChange={(e) => setTicked(e.target.checked ? new Set(tickable.map((l) => l.id)) : new Set())}
+            />
+            Select all{tickable.length > 0 ? ` ${tickable.length} not added` : ""}
+          </label>
+          {sections.map((s) => (
+            <section key={s.month ?? "all"} className="space-y-1">
+              {s.month ? (
+                <div className="flex items-baseline justify-between gap-3 px-1">
+                  <h2 className="section-title text-base">{monthLabel(s.month)}</h2>
+                  <span className="text-sm text-muted tabular-nums">Charged {formatINR(s.charged ?? 0)}</span>
+                </div>
+              ) : null}
+              <ul className="card divide-y divide-ink/[0.06] p-0">
+                {s.lines.map((l) => (
+                  <SpendRow
+                    key={l.id}
+                    line={l}
+                    loanName={l.loanKey ? loanNames[l.loanKey] ?? null : null}
+                    gstReason={gstReasons[l.id] ?? null}
+                    statement={statementLabels[l.statementId] ?? null}
+                    ticked={ticked.has(l.id)}
+                    onTick={(on) =>
+                      setTicked((t) => {
+                        const n = new Set(t);
+                        if (on) n.add(l.id);
+                        else n.delete(l.id);
+                        return n;
+                      })
+                    }
+                    open={open === l.id}
+                    onToggle={() => setOpen((o) => (o === l.id ? null : l.id))}
+                    category={categoryOf(l)}
+                    categories={categories}
+                    onCategory={(c) => setCats((m) => ({ ...m, [l.id]: c }))}
+                    pending={pending}
+                    onTakeBack={() => takeBack(l)}
+                    onClearMark={() => run(() => clearNotMineAction(l.id))}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {/* Stays above the phone's tab bar, so it is always in reach. */}
+      {selected.length > 0 || error ? (
+        <div className="fixed inset-x-4 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 space-y-2 md:bottom-6 md:left-auto md:right-8 md:w-[min(42rem,calc(100vw-20rem))]">
+          {error ? (
+            <div className="alert-error flex items-start justify-between gap-3 shadow-lg" role="alert">
+              <span>{error}</span>
+              <button type="button" className="shrink-0" aria-label="Dismiss" onClick={() => setError(null)}>
+                <XIcon className="h-4 w-4" />
+              </button>
+            </div>
+          ) : null}
+          {selected.length > 0 ? (
+            <SpendsBar
+              count={selected.length}
+              sum={selectedSum}
+              dest={dest}
+              destinations={destinations}
+              pending={pending}
+              onDest={setDest}
+              onAdd={add}
+              onNewCategory={() => setAsking("category")}
+              onMarkNotMine={() => {
+                setError(null);
+                setAsking("notMine");
+              }}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {asking === "notMine" ? (
+        <NotMineDialog
+          count={selected.length}
+          suggestions={notMineNames}
+          pending={pending}
+          error={error}
+          onClose={() => setAsking(null)}
+          onSave={(name) => {
+            const ids = selected.map((l) => l.id);
+            run(() => markNotMineAction(ids, name), () => setAsking(null));
+          }}
+        />
+      ) : null}
+
+      {asking === "category" ? (
+        <NewCategoryDialog
+          categories={categories}
+          count={selected.length}
+          onClose={() => setAsking(null)}
+          onApply={(c) => {
+            setCats((m) => ({ ...m, ...Object.fromEntries(selected.map((l) => [l.id, c])) }));
+            setAsking(null);
+          }}
+        />
+      ) : null}
+
+      {dups ? (
+        <DuplicatesDialog
+          items={dups.items}
+          destination={dups.destName}
+          pending={pending}
+          error={error}
+          onClose={() => setDups(null)}
+          onLink={(item) => run(() => linkLineAction(item.line.id, item.existing.id), () => settled(item.line.id))}
+          onAddAnyway={addAnyway}
+        />
+      ) : null}
+
+      {confirmTake ? (
+        <Modal alert width="24rem" labelledBy="take-back-title" describedBy="take-back-text" onClose={() => setConfirmTake(null)}>
+          <div className="modal-pop card w-full space-y-4">
+            <h2 id="take-back-title" className="section-title">
+              Take back this row?
+            </h2>
+            <p id="take-back-text" className="text-sm text-muted">
+              This deletes the expense from <span className="font-medium text-ink">{confirmTake.expense?.group?.name}</span>. The group&rsquo;s
+              balances change and its members are notified. The row goes back to Not added.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn-secondary" data-autofocus onClick={() => setConfirmTake(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => {
+                  const id = confirmTake.id;
+                  setConfirmTake(null);
+                  run(() => takeBackLineAction(id));
+                }}
+              >
+                Take back
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
