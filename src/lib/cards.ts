@@ -103,29 +103,39 @@ export async function listCards(ownerEmail: string): Promise<CardView[]> {
  * The card and statement an import belongs to, created without figures
  * when the file had no summary box (ICICI's CSV), so its expenses still
  * have a statement to sit under. A later summary save fills the figures in.
+ * `created` says whether the statement was new.
  */
 export async function fileStatementShell(
   ownerEmail: string,
   input: { bank: Bank; last4: string; product: string | null; period: string },
   db: Db = prisma,
-): Promise<{ cardId: string; statementId: number }> {
+): Promise<{ cardId: string; statementId: number; created: boolean }> {
   const product = input.product ? input.product.slice(0, 40) : null;
   const card = await db.card.upsert({
     where: { ownerEmail_bank_last4: { ownerEmail, bank: input.bank, last4: input.last4 } },
     create: { ownerEmail, bank: input.bank, last4: input.last4, product },
     update: product ? { product } : {},
   });
+  const before = await statementExists(db, card.id, input.period);
   const statement = await db.cardStatement.upsert({
     where: { cardId_period: { cardId: card.id, period: input.period } },
     create: { cardId: card.id, period: input.period },
     update: {},
     select: { id: true },
   });
-  return { cardId: card.id, statementId: statement.id };
+  return { cardId: card.id, statementId: statement.id, created: !before };
 }
 
-/** Files one statement's summary under its card, replacing the same month. */
-export async function saveCardStatement(ownerEmail: string, input: SaveStatementInput, db: Db = prisma): Promise<{ cardId: string; statementId: number }> {
+async function statementExists(db: Db, cardId: string, period: string): Promise<boolean> {
+  return (await db.cardStatement.findUnique({ where: { cardId_period: { cardId, period } }, select: { id: true } })) !== null;
+}
+
+/** Files one statement's summary under its card, replacing the same month. `created` says whether it was new. */
+export async function saveCardStatement(
+  ownerEmail: string,
+  input: SaveStatementInput,
+  db: Db = prisma,
+): Promise<{ cardId: string; statementId: number; created: boolean }> {
   const product = input.product ? input.product.slice(0, 40) : null;
   const card = await db.card.upsert({
     where: { ownerEmail_bank_last4: { ownerEmail, bank: input.bank, last4: input.last4 } },
@@ -150,13 +160,14 @@ export async function saveCardStatement(ownerEmail: string, input: SaveStatement
     emiTotal: num(input.totals.emi),
     importedAt: new Date(),
   };
+  const before = await statementExists(db, card.id, input.period);
   const statement = await db.cardStatement.upsert({
     where: { cardId_period: { cardId: card.id, period: input.period } },
     create: { cardId: card.id, period: input.period, ...data },
     update: data,
     select: { id: true },
   });
-  return { cardId: card.id, statementId: statement.id };
+  return { cardId: card.id, statementId: statement.id, created: !before };
 }
 
 /**

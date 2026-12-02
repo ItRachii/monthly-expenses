@@ -77,7 +77,11 @@ export async function saveLines(
   ownerEmail: string,
   at: { cardId: string; statementId: number; bank: Bank; last4: string },
   lines: LinePayload[],
-): Promise<{ created: number; updated: number; removed: number; alreadyOnFile: number }> {
+): Promise<{
+  created: number; updated: number; removed: number; alreadyOnFile: number;
+  /** The other statement that holds the most of the matched lines, if any. */
+  mostlyUnder: number | null;
+}> {
   const clean = cleanLines(lines);
   if (typeof clean === "string") throw new Error(clean);
 
@@ -104,19 +108,29 @@ export async function saveLines(
 
   const statementOf = new Map(stored.map((s) => [s.id, s.statementId]));
   let alreadyOnFile = 0;
+  // How many matched lines each other statement holds.
+  const elsewhere = new Map<number, number>();
   for (const [index, id] of plan.update) {
     // Statement, expense, link and not-mine are left as they are.
     // A row with no foreign amount keeps the one already stored.
     const d = data(clean[index], index);
     await tx.statementLine.update({ where: { id }, data: clean[index].foreign ? d : { ...d, foreignInfo: undefined } });
-    if (statementOf.get(id) !== at.statementId) alreadyOnFile++;
+    const sid = statementOf.get(id)!;
+    if (sid !== at.statementId) {
+      alreadyOnFile++;
+      elsewhere.set(sid, (elsewhere.get(sid) ?? 0) + 1);
+    }
   }
-  for (const index of plan.create) {
-    await tx.statementLine.create({ data: { ...data(clean[index], index), statementId: at.statementId, cardId: at.cardId, ownerEmail } });
+  if (plan.create.length > 0) {
+    await tx.statementLine.createMany({
+      data: plan.create.map((index) => ({ ...data(clean[index], index), statementId: at.statementId, cardId: at.cardId, ownerEmail })),
+    });
   }
   if (plan.remove.length > 0) await tx.statementLine.deleteMany({ where: { id: { in: plan.remove } } });
 
-  return { created: plan.create.length, updated: plan.update.size, removed: plan.remove.length, alreadyOnFile };
+  let mostlyUnder: number | null = null;
+  for (const [sid, n] of elsewhere) if (mostlyUnder === null || n > elsewhere.get(mostlyUnder)!) mostlyUnder = sid;
+  return { created: plan.create.length, updated: plan.update.size, removed: plan.remove.length, alreadyOnFile, mostlyUnder };
 }
 
 /**

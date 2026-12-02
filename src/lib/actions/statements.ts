@@ -9,7 +9,7 @@ import { isGroupMember } from "@/lib/groups";
 import { notifyGroup } from "@/lib/notifications";
 import { nameForOthers } from "@/lib/users";
 import { SPLIT_EQUAL } from "@/lib/constants";
-import { formatDate } from "@/lib/format";
+import { formatDate, monthLabel } from "@/lib/format";
 import { cleanText } from "@/lib/validate";
 import { statementsEnabled } from "@/lib/features";
 import { fileStatementShell, saveCardStatement, validateSaveInput, type SaveStatementInput } from "@/lib/cards";
@@ -81,9 +81,13 @@ async function notifyAddedFromStatement(groupId: string, email: string, ids: num
   }
 }
 
+/** A refusal found inside a transaction: it rolls everything back and is shown as is. */
+class Refusal extends Error {}
+
 /**
  * Saves a whole statement: its summary, every row as a statement line, and
  * its EMI lineage, in one go. No expense is made and nobody is notified.
+ * A file already on file under another month is refused, not filed twice.
  */
 export async function saveStatementAction(input: {
   card: { bank: Bank; last4: string; product: string | null; period: string };
@@ -125,7 +129,18 @@ export async function saveStatementAction(input: {
                 product: typeof input.card.product === "string" ? input.card.product : null,
                 period: input.card.period,
               }, tx);
-        const counts = await saveLines(tx, email, { cardId: filed.cardId, statementId: filed.statementId, bank: header.bank, last4: header.last4 }, lines);
+        const { mostlyUnder, ...counts } = await saveLines(
+          tx,
+          email,
+          { cardId: filed.cardId, statementId: filed.statementId, bank: header.bank, last4: header.last4 },
+          lines,
+        );
+        // Every row is already on file under another month, and this month
+        // is new: it is the same file under another month. Nothing is kept.
+        if (filed.created && counts.created === 0 && counts.alreadyOnFile === lines.length && mostlyUnder !== null) {
+          const other = await tx.cardStatement.findUnique({ where: { id: mostlyUnder }, select: { period: true } });
+          throw new Refusal(other ? `This file is already on file as the ${monthLabel(other.period)} statement.` : "This file is already on file.");
+        }
         if (input.lineage && !validateLineage(input.lineage)) {
           await saveLineage(email, filed.cardId, input.lineage, tx);
           await upsertLoans(tx, email, filed.cardId, input.lineage, Array.isArray(input.loans) ? input.loans : [], tenures);
@@ -139,6 +154,7 @@ export async function saveStatementAction(input: {
     revalidatePath("/", "layout");
     return { ok: true, ...result };
   } catch (e) {
+    if (e instanceof Refusal) return { ok: false, error: e.message };
     console.error("saveStatementAction failed", e);
     return { ok: false, error: "Could not save the statement." };
   }
@@ -149,9 +165,6 @@ export type Result = { ok: true } | { ok: false; error: string };
 /** Most statement lines one sorting call takes. */
 const MAX_SORT = 200;
 const idsError = `Pick between 1 and ${MAX_SORT} rows.`;
-
-/** A refusal found inside a transaction: it rolls everything back and is shown as is. */
-class Refusal extends Error {}
 
 /** The signed-in importer, or the sentence to show instead. */
 async function importer(): Promise<{ email: string } | { error: string }> {
