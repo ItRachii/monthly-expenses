@@ -164,8 +164,10 @@ export async function saveCardStatement(ownerEmail: string, input: SaveStatement
  * imported from it (Personal ones, and group ones in groups the owner is
  * still in), their change history, the EMI instalments it billed, and the
  * statement rows. Group expenses in a group the owner has left are not
- * theirs to delete; they stay, unlinked. The statement lines go with their
- * statements (ON DELETE CASCADE), a kept expense's line too.
+ * theirs to delete; they stay, unlinked. An expense typed by hand and
+ * linked to a row is never deleted either: it stays, unlinked. The
+ * statement lines go with their statements (ON DELETE CASCADE), a kept
+ * expense's line too.
  */
 export interface RemovalPlan {
   /** What is being removed, for the popup title. */
@@ -175,27 +177,36 @@ export interface RemovalPlan {
   groups: { id: string; name: string; count: number; total: number }[];
   /** Group expenses in groups the owner has left, which are kept. */
   kept: number;
+  /** Hand-entered expenses linked to a row, which are kept and unlinked. */
+  unlinked: number;
   instalments: number;
   /** Statement lines filed under the statements that go. */
   lines: number;
   expenseIds: number[];
+  unlinkIds: number[];
   instalmentIds: number[];
 }
 
-type Linked = Pick<RemovalPlan, "personal" | "groups" | "kept" | "expenseIds">;
+type Linked = Pick<RemovalPlan, "personal" | "groups" | "kept" | "unlinked" | "expenseIds" | "unlinkIds">;
 
 async function linkedExpenses(ownerEmail: string, statementIds: number[]): Promise<Linked> {
   const rows = await prisma.expense.findMany({
     where: { statementId: { in: statementIds } },
-    select: { id: true, ownerEmail: true, groupId: true, amount: true, group: { select: { name: true } } },
+    select: { id: true, ownerEmail: true, groupId: true, amount: true, group: { select: { name: true } }, statementLine: { select: { linked: true } } },
   });
   const groupIds = Array.from(new Set(rows.flatMap((e) => (e.groupId && !e.ownerEmail ? [e.groupId] : []))));
   const memberOf = new Set(
     (await prisma.groupMember.findMany({ where: { groupId: { in: groupIds }, email: ownerEmail }, select: { groupId: true } })).map((m) => m.groupId),
   );
-  const out: Linked = { personal: { count: 0, total: 0 }, groups: [], kept: 0, expenseIds: [] };
+  const out: Linked = { personal: { count: 0, total: 0 }, groups: [], kept: 0, unlinked: 0, expenseIds: [], unlinkIds: [] };
   const byGroup = new Map<string, RemovalPlan["groups"][number]>();
   for (const e of rows) {
+    if (e.statementLine?.linked) {
+      // Typed by hand, only linked to a row: it stays.
+      out.unlinked++;
+      out.unlinkIds.push(e.id);
+      continue;
+    }
     if (e.ownerEmail === ownerEmail && !e.groupId) {
       out.personal.count++;
       out.personal.total += e.amount;
@@ -262,12 +273,16 @@ export async function planStatementRemoval(ownerEmail: string, id: number): Prom
 }
 
 /**
- * The writes both removals share, for one transaction: the expenses and
+ * The writes both removals share, for one transaction: hand-entered
+ * expenses that were linked forget the statement; the imported expenses and
  * their change history go; a GST charge that had been traced to a removed
  * instalment goes back to pending, so importing that statement again
  * traces it again.
  */
 async function removalWrites(tx: Prisma.TransactionClient, ownerEmail: string, plan: RemovalPlan) {
+  if (plan.unlinkIds.length > 0) {
+    await tx.expense.updateMany({ where: { id: { in: plan.unlinkIds } }, data: { statementId: null, importKey: null } });
+  }
   await tx.expense.deleteMany({ where: { id: { in: plan.expenseIds } } });
   // After the delete: the audit trigger has just logged it too.
   await tx.$executeRaw`delete from expense_changes where expense_id = any(${plan.expenseIds}::int[])`;

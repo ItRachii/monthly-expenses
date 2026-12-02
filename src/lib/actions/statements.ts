@@ -374,7 +374,7 @@ export async function takeBackLineAction(lineId: number): Promise<Result> {
   if (!Number.isInteger(lineId)) return { ok: false, error: "Row not found." };
 
   try {
-    const line = await prisma.statementLine.findFirst({ where: { id: lineId, ownerEmail: email }, select: { expenseId: true, linked: true, importKey: true } });
+    const line = await prisma.statementLine.findFirst({ where: { id: lineId, ownerEmail: email }, select: { expenseId: true, linked: true } });
     if (!line) return { ok: false, error: "Row not found." };
     if (line.expenseId === null) return { ok: false, error: "This row is not added." };
 
@@ -387,11 +387,9 @@ export async function takeBackLineAction(lineId: number): Promise<Result> {
         });
         if (count === 0) throw new Refusal("This row changed. Reload and try again.");
         // The expense forgets this row too, or the row could never be added:
-        // it would always find the expense as its exact twin. Nothing else
-        // on the expense changes.
-        if (line.importKey) {
-          await tx.expense.updateMany({ where: { id: expenseId, importKey: line.importKey }, data: { importKey: null, statementId: null } });
-        }
+        // it would always find the expense as its exact twin, and removing
+        // the statement must not take it. Nothing else on the expense changes.
+        await tx.expense.updateMany({ where: { id: expenseId }, data: { importKey: null, statementId: null } });
       });
       revalidatePath("/", "layout");
       return { ok: true };

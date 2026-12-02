@@ -49,7 +49,10 @@ export async function buildCardWorkbook(ownerEmail: string, cardId: string, peri
         where: period ? { period } : undefined,
         orderBy: { period: "desc" },
         include: {
+          // Hand-entered expenses linked to a row are not imported, and
+          // removing the statement keeps them.
           expenses: {
+            where: { OR: [{ statementLine: null }, { statementLine: { is: { linked: false } } }] },
             orderBy: [{ date: "asc" }, { id: "asc" }],
             select: { date: true, item: true, category: true, amount: true, group: { select: { name: true } } },
           },

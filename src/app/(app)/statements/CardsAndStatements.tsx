@@ -330,6 +330,11 @@ function RemoveDialog({
                   {plural(p.kept, "expense")} in groups you have left stay{p.kept === 1 ? "s" : ""} as {p.kept === 1 ? "it is" : "they are"}.
                 </p>
               ) : null}
+              {p.unlinked > 0 ? (
+                <p className="text-muted">
+                  {p.unlinked === 1 ? "1 expense you entered by hand stays." : `${p.unlinked} expenses you entered by hand stay.`}
+                </p>
+              ) : null}
               <p className="text-muted">This cannot be undone. Export the history first if you may need it.</p>
             </>
           )}

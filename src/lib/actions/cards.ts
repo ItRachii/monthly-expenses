@@ -70,7 +70,7 @@ export async function renameLoanAction(loanKey: string, name: string): Promise<R
   return { ok: true };
 }
 
-export type RemovalPreview = Omit<RemovalPlan, "expenseIds" | "instalmentIds">;
+export type RemovalPreview = Omit<RemovalPlan, "expenseIds" | "unlinkIds" | "instalmentIds">;
 type PreviewResult = { ok: true; preview: RemovalPreview } | { ok: false; error: string };
 
 // Only what the popup shows; row ids stay on the server.
@@ -80,6 +80,7 @@ const toPreview = (p: RemovalPlan): RemovalPreview => ({
   personal: p.personal,
   groups: p.groups,
   kept: p.kept,
+  unlinked: p.unlinked,
   instalments: p.instalments,
   lines: p.lines,
 });
