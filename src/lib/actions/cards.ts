@@ -55,7 +55,7 @@ export async function renameLoanAction(loanKey: string, name: string): Promise<R
   if (typeof loanKey !== "string" || !/^l_[A-Za-z0-9_-]{16,64}$/.test(loanKey)) return { ok: false, error: "Invalid loan." };
   const clean = cleanText(String(name ?? ""), 40);
   if (!clean) return { ok: false, error: "Enter a name for the loan." };
-  await renameLoan(email, loanKey, clean);
+  if (!(await renameLoan(email, loanKey, clean))) return { ok: false, error: "That loan is no longer on file." };
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -150,4 +150,52 @@ check("counts: no lines, no entry", !counts.has(4));
 check("counts text: full", statementCountsText({ rows: 42, added: 30, notMine: 2, notAdded: 10, partial: false }) === "42 rows · 30 added · 2 not mine · 10 not added");
 check("counts text: zeros left out", statementCountsText({ rows: 1, added: 0, notMine: 0, notAdded: 0, partial: false }) === "1 row" && statementCountsText({ rows: 3, added: 3, notMine: 0, notAdded: 0, partial: true }) === "3 rows · 3 added");
 
-process.exit(failures ? 1 : 0);
+// A loan's name is only for reading: imports match loans by their key and
+// never change a name; renaming touches the name and nothing else.
+async function loanNames() {
+  const { renameLoan, upsertLoans } = await import("../../src/lib/loans");
+  const writes: { op: string; args: Record<string, unknown> }[] = [];
+  const instalmentsOnFile: Record<string, { loanLast4: string | null; cardId: string | null }> = {
+    l_known00000000000000: { loanLast4: "8470", cardId: "c1" },
+  };
+  const db = {
+    loan: {
+      upsert: async (args: Record<string, unknown>) => writes.push({ op: "upsert", args }),
+      updateMany: async (args: { where: { loanKey: string } }) => {
+        writes.push({ op: "updateMany", args });
+        return { count: args.where.loanKey === "l_hasrow000000000000" ? 1 : 0 };
+      },
+      create: async (args: Record<string, unknown>) => writes.push({ op: "create", args }),
+    },
+    emiInstalment: {
+      findFirst: async (args: { where: { loanKey: string } }) => instalmentsOnFile[args.where.loanKey] ?? null,
+    },
+  } as never;
+
+  const inst = (loanKey: string) => ({ loanKey, loanLast4: "8470", instalmentNo: 5, date: "2026-12-05", principal: 1000, interest: 163, refKey: null, gst: null, period: "2026-12" });
+  await upsertLoans(db, "u_me", "c1", { instalments: [inst("l_hasrow000000000000")], gstMatches: [] }, [], {});
+  const up = writes[0]?.args as { where: unknown; create: { name: string }; update: Record<string, unknown> };
+  check("loan import: matched by owner and key", same(up.where, { ownerEmail_loanKey: { ownerEmail: "u_me", loanKey: "l_hasrow000000000000" } }));
+  check("loan import: a new loan gets the default name", up.create.name === "Loan ••8470");
+  check("loan import: an existing loan keeps its name", !("name" in up.update), JSON.stringify(Object.keys(up.update)));
+
+  writes.length = 0;
+  check("rename: saved", (await renameLoan("u_me", "l_hasrow000000000000", "  Phone EMI ", db)) === true);
+  const ren = writes[0]?.args as { where: unknown; data: Record<string, unknown> };
+  check("rename: only the name changes, for this owner's loan", same(ren.where, { ownerEmail: "u_me", loanKey: "l_hasrow000000000000" }) && same(Object.keys(ren.data).sort(), ["name", "updatedAt"]) && ren.data.name === "Phone EMI");
+
+  writes.length = 0;
+  check("rename: a loan with no record yet gets one", (await renameLoan("u_me", "l_known00000000000000", "Phone EMI", db)) === true);
+  const made = writes.find((w) => w.op === "create")?.args as { data: Record<string, unknown> } | undefined;
+  check("rename: the new record carries the name and the loan's own details", !!made && made.data.name === "Phone EMI" && made.data.loanLast4 === "8470" && made.data.cardId === "c1" && made.data.ownerEmail === "u_me");
+
+  writes.length = 0;
+  check("rename: a loan not on file is refused", (await renameLoan("u_me", "l_gone0000000000000", "Phone EMI", db)) === false && !writes.some((w) => w.op === "create"));
+}
+
+loanNames()
+  .catch((e) => {
+    console.log(`FAIL loan names threw | ${e instanceof Error ? e.message : e}`);
+    failures++;
+  })
+  .finally(() => process.exit(failures ? 1 : 0));

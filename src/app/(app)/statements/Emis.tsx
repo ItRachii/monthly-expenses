@@ -78,6 +78,7 @@ function LoanName({ loan }: { loan: LoanView }) {
   const inFlight = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const editorRef = useRef<HTMLSpanElement>(null);
 
   // After a failed save the input is enabled again: put the cursor back in it.
   useEffect(() => {
@@ -113,9 +114,11 @@ function LoanName({ loan }: { loan: LoanView }) {
     });
   };
 
+  // The two modes are keyed apart: sharing elements would turn the pencil
+  // into Cancel, whose blur then closed the editor as it opened.
   if (!editing) {
     return (
-      <span className="inline-flex items-center gap-1">
+      <span key="view" className="inline-flex items-center gap-1">
         <span className="font-semibold">{loan.name}</span>
         <button
           type="button"
@@ -134,7 +137,7 @@ function LoanName({ loan }: { loan: LoanView }) {
     );
   }
   return (
-    <span className="inline-block">
+    <span key="edit" ref={editorRef} className="inline-block">
       <input
         ref={inputRef}
         className="input w-56 max-w-full"
@@ -166,9 +169,9 @@ function LoanName({ loan }: { loan: LoanView }) {
         // Keep focus in the input so its blur does not save before the click.
         onMouseDown={(e) => e.preventDefault()}
         onClick={cancel}
-        // Leaving Cancel for anywhere but the input abandons the edit.
+        // Leaving Cancel for anywhere outside the editor abandons the edit.
         onBlur={(e) => {
-          if (e.relatedTarget !== inputRef.current) cancel();
+          if (!editorRef.current?.contains(e.relatedTarget as Node | null)) cancel();
         }}
       >
         Cancel
