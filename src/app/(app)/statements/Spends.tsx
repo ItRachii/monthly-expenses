@@ -201,8 +201,9 @@ export function Spends({
   }
 
   function takeBack(l: LedgerLine) {
-    // Deleting a group expense changes the group's balances: ask first.
-    if (l.expense?.group && !l.linked) setConfirmTake(l);
+    // Taking back an added row deletes its expense: ask first. A linked
+    // row only loses its link, so it goes back at once.
+    if (l.expense && !l.linked) setConfirmTake(l);
     else run(() => takeBackLineAction(l.id));
   }
 
@@ -494,13 +495,26 @@ export function Spends({
       {confirmTake ? (
         <Modal alert width="24rem" labelledBy="take-back-title" describedBy="take-back-text" onClose={() => setConfirmTake(null)}>
           <div className="modal-pop card w-full space-y-4">
-            <h2 id="take-back-title" className="section-title">
-              Take back this row?
-            </h2>
-            <p id="take-back-text" className="text-sm text-muted">
-              This deletes the expense from <span className="font-medium text-ink">{confirmTake.expense?.group?.name}</span>. The group&rsquo;s
-              balances change and its members are notified. The row goes back to Not added.
-            </p>
+            {confirmTake.expense?.group ? (
+              <>
+                <h2 id="take-back-title" className="section-title">
+                  Take back this row?
+                </h2>
+                <p id="take-back-text" className="text-sm text-muted">
+                  This deletes the expense from <span className="font-medium text-ink">{confirmTake.expense.group.name}</span>. The group&rsquo;s
+                  balances change and its members are notified. The row goes back to Not added.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 id="take-back-title" className="section-title">
+                  Take this row back?
+                </h2>
+                <p id="take-back-text" className="text-sm text-muted">
+                  The expense is deleted from Personal.
+                </p>
+              </>
+            )}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-secondary" data-autofocus onClick={() => setConfirmTake(null)}>
                 Cancel
