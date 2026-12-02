@@ -36,6 +36,20 @@ export function ExtraIncomePromptHost({ month, currentMonth }: { month: string; 
     });
   }
 
+  // After a saved entry: close at once so Save cannot be tapped twice, then
+  // record the answer in the background.
+  function savedEntry() {
+    setStep("closed");
+    void (async () => {
+      try {
+        await answerExtraIncomeAction(month);
+      } catch {
+        // Already closed; the question may come back on the next page view.
+      }
+      router.refresh();
+    })();
+  }
+
   if (step === "closed") return null;
 
   if (step === "entry") {
@@ -44,7 +58,7 @@ export function ExtraIncomePromptHost({ month, currentMonth }: { month: string; 
         months={incomeMonthOptions(currentMonth)}
         initial={{ month, kind: "interest", amount: "", note: "" }}
         onClose={() => setStep("question")}
-        onSaved={answer}
+        onSaved={savedEntry}
       />
     );
   }
