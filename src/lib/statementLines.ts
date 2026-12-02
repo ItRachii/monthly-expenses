@@ -82,12 +82,15 @@ export async function saveLines(
   if (typeof clean === "string") throw new Error(clean);
 
   const keys = clean.map((l) => importKeyFor(ownerEmail, { bank: at.bank, last4: at.last4 }, { date: l.date, amount: l.amount, item: l.description, occurrence: l.occurrence }));
-  const incoming: IncomingLine[] = clean.map((l, index) => ({ index, date: l.date, amount: l.amount, key: keys[index] }));
+  const incoming: IncomingLine[] = clean.map((l, index) => ({ index, date: l.date, amount: l.amount, key: keys[index], credit: l.credit }));
 
-  const rows = await tx.statementLine.findMany({ where: { cardId: at.cardId }, select: { id: true, date: true, amount: true, importKey: true, statementId: true, expenseId: true, notMineFor: true } });
+  const rows = await tx.statementLine.findMany({
+    where: { cardId: at.cardId },
+    select: { id: true, date: true, amount: true, importKey: true, statementId: true, expenseId: true, notMineFor: true, credit: true },
+  });
   const stored: StoredLine[] = rows.map((r) => ({
     id: r.id, date: r.date.toISOString().slice(0, 10), amount: r.amount, importKey: r.importKey,
-    statementId: r.statementId, hasExpense: r.expenseId !== null, notMine: r.notMineFor !== null,
+    statementId: r.statementId, hasExpense: r.expenseId !== null, notMine: r.notMineFor !== null, credit: r.credit,
   }));
   const plan = matchLines(incoming, stored, at.statementId);
 

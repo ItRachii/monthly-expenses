@@ -63,8 +63,8 @@ check("filter: personal, notMine, notAdded", filterLines([line({ expense: { id: 
   && filterLines([line({ notMineFor: "Dad" }), line({}), line({ credit: true })], { ...ALL, status: "notAdded" }).length === 1);
 
 // Matching incoming rows to lines on file.
-const inc = (index: number, date: string, amount: number, key: string) => ({ index, date, amount, key });
-const st = (id: number, date: string, amount: number, importKey: string | null, o: Partial<StoredLine> = {}): StoredLine => ({ id, date, amount, importKey, statementId: 7, hasExpense: false, notMine: false, ...o });
+const inc = (index: number, date: string, amount: number, key: string, credit = false) => ({ index, date, amount, key, credit });
+const st = (id: number, date: string, amount: number, importKey: string | null, o: Partial<StoredLine> = {}): StoredLine => ({ id, date, amount, importKey, statementId: 7, hasExpense: false, notMine: false, credit: false, ...o });
 
 let m = matchLines([inc(0, "2026-11-03", 200, "K1")], [st(10, "2026-11-03", 200, "K1")], 7);
 check("match: same file again, by key", same([...m.update], [[0, 10]]) && m.create.length === 0 && m.remove.length === 0);
@@ -87,6 +87,33 @@ check("match: only this statement's unsorted leftovers go", same(m.remove, [10])
 
 m = matchLines([inc(0, "2026-11-03", 200.004, "X")], [st(10, "2026-11-03", 200, null)], 7);
 check("match: amounts compare in paise", m.update.get(0) === 10);
+
+// A purchase and its reversal on the same day for the same amount, read
+// again from another file type in the other order: each keeps its own line.
+m = matchLines(
+  [inc(0, "2026-11-03", 500, "CSV-R", true), inc(1, "2026-11-03", 500, "CSV-P")],
+  [st(10, "2026-11-03", 500, "PDF-P", { hasExpense: true }), st(11, "2026-11-03", 500, "PDF-R", { credit: true })],
+  7,
+);
+check("match: purchase pairs with purchase, credit with credit", m.update.get(1) === 10 && m.update.get(0) === 11 && m.create.length === 0);
+m = matchLines([inc(0, "2026-11-03", 500, "K1", true)], [st(10, "2026-11-03", 500, "K1")], 7);
+check("match: a key match with another credit flag is not paired", !m.update.has(0) && same(m.create, [0]));
+
+// Stored lines in any order still pair nth to nth by id.
+m = matchLines(
+  [inc(0, "2026-11-03", 200, "N0"), inc(1, "2026-11-03", 200, "N1"), inc(2, "2026-11-03", 200, "N2"), inc(3, "2026-11-03", 200, "N3")],
+  [st(12, "2026-11-03", 200, "S12"), st(10, "2026-11-03", 200, "S10"), st(13, "2026-11-03", 200, "S13"), st(11, "2026-11-03", 200, "S11")],
+  7,
+);
+check("match: shuffled stored lines pair by id", same([...m.update], [[0, 10], [1, 11], [2, 12], [3, 13]]));
+
+// The key pass finishes before the day-and-amount pass.
+m = matchLines([inc(0, "2026-11-03", 200, "K2"), inc(1, "2026-11-03", 200, "K1")], [st(10, "2026-11-03", 200, "K1"), st(11, "2026-11-03", 200, "K2")], 7);
+check("match: key pass before day and amount", m.update.get(0) === 11 && m.update.get(1) === 10);
+
+// Two stored lines sharing a key, and two incoming rows with that key.
+m = matchLines([inc(0, "2026-11-03", 200, "D"), inc(1, "2026-11-03", 200, "D")], [st(10, "2026-11-03", 200, "D"), st(11, "2026-11-03", 200, "D")], 7);
+check("match: duplicate stored keys pair one to one", same([...m.update], [[0, 10], [1, 11]]) && m.create.length === 0);
 
 check("header: needs four digits", validateStatementHeader({ bank: "hdfc", last4: "70", period: "2026-11" }) === "Enter the last four digits of the card.");
 check("header: needs a month", validateStatementHeader({ bank: "hdfc", last4: "7043", period: "" }) === "Pick the statement month.");

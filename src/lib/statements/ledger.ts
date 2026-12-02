@@ -123,10 +123,10 @@ export function groupByMonth(lines: LedgerLine[]): { month: string; lines: Ledge
     }));
 }
 
-export interface IncomingLine { index: number; date: string; amount: number; key: string }
+export interface IncomingLine { index: number; date: string; amount: number; key: string; credit: boolean }
 export interface StoredLine {
   id: number; date: string; amount: number; importKey: string | null;
-  statementId: number; hasExpense: boolean; notMine: boolean;
+  statementId: number; hasExpense: boolean; notMine: boolean; credit: boolean;
 }
 export interface MatchPlan {
   /** incoming index -> stored line id to update in place */
@@ -142,7 +142,8 @@ const paise = (n: number) => Math.round(n * 100);
 /**
  * Lands each incoming row on the line already on file for that spend.
  * Pass one pairs by import key. Pass two pairs what is left by day and
- * amount, the nth row to the nth line in id order. Pairing is one to one.
+ * amount, the nth row to the nth line in id order. Pairing is one to one,
+ * and a credit only ever pairs with a credit.
  */
 export function matchLines(incoming: IncomingLine[], stored: StoredLine[], statementId: number): MatchPlan {
   const lines = [...stored].sort((a, b) => a.id - b.id);
@@ -157,13 +158,13 @@ export function matchLines(incoming: IncomingLine[], stored: StoredLine[], state
     else byKey.set(s.importKey, [s]);
   }
   for (const row of incoming) {
-    const hit = byKey.get(row.key)?.find((s) => !taken.has(s.id));
+    const hit = byKey.get(row.key)?.find((s) => !taken.has(s.id) && s.credit === row.credit);
     if (hit) { update.set(row.index, hit.id); taken.add(hit.id); }
   }
 
   for (const row of incoming) {
     if (update.has(row.index)) continue;
-    const hit = lines.find((s) => !taken.has(s.id) && s.date === row.date && paise(s.amount) === paise(row.amount));
+    const hit = lines.find((s) => !taken.has(s.id) && s.credit === row.credit && s.date === row.date && paise(s.amount) === paise(row.amount));
     if (hit) { update.set(row.index, hit.id); taken.add(hit.id); }
   }
 
