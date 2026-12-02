@@ -24,7 +24,7 @@ const money = (n: number | null) => (n === null ? "n/a" : formatINR(n));
 // figures, and under each statement what became of its rows, linking to them
 // on Spends. A chip per card narrows the view to one; a month picker narrows
 // to one statement month. This is where statements and cards are removed.
-export function CardsAndStatements({ cards, counts }: { cards: CardView[]; counts: Record<number, StatementCounts> }) {
+export function CardsAndStatements({ cards, counts, verdicts }: { cards: CardView[]; counts: Record<number, StatementCounts>; verdicts: Record<number, string> }) {
   const [cardId, setCardId] = useState<string>(ALL);
   const [month, setMonth] = useState<string>(ALL);
 
@@ -100,7 +100,7 @@ export function CardsAndStatements({ cards, counts }: { cards: CardView[]; count
           {monthOk === ALL ? "No statements on file." : `No statements for ${monthLabel(monthOk)}.`}
         </p>
       ) : (
-        blocks.map((c) => <CardBlock key={c.id} card={c} statements={statementsOf(c)} counts={counts} />)
+        blocks.map((c) => <CardBlock key={c.id} card={c} statements={statementsOf(c)} counts={counts} verdicts={verdicts} />)
       )}
     </div>
   );
@@ -121,7 +121,7 @@ function useAction() {
   return { pending, error, run };
 }
 
-function CardBlock({ card, statements, counts }: { card: CardView; statements: CardStatementView[]; counts: Record<number, StatementCounts> }) {
+function CardBlock({ card, statements, counts, verdicts }: { card: CardView; statements: CardStatementView[]; counts: Record<number, StatementCounts>; verdicts: Record<number, string> }) {
   const { pending, error, run } = useAction();
   const [confirm, setConfirm] = useState(false);
   const latest = card.statements[0];
@@ -149,7 +149,7 @@ function CardBlock({ card, statements, counts }: { card: CardView; statements: C
       ) : (
         <div className="space-y-2">
           {statements.map((s) => (
-            <StatementBlock key={s.id} cardId={card.id} statement={s} counts={counts[s.id] ?? null} />
+            <StatementBlock key={s.id} cardId={card.id} statement={s} counts={counts[s.id] ?? null} verdict={verdicts[s.id] ?? null} />
           ))}
         </div>
       )}
@@ -173,7 +173,7 @@ function CardBlock({ card, statements, counts }: { card: CardView; statements: C
 }
 
 /** One statement: the summary line, then its figures and what became of its rows. */
-function StatementBlock({ cardId, statement: s, counts: c }: { cardId: string; statement: CardStatementView; counts: StatementCounts | null }) {
+function StatementBlock({ cardId, statement: s, counts: c, verdict }: { cardId: string; statement: CardStatementView; counts: StatementCounts | null; verdict: string | null }) {
   const { pending, error, run } = useAction();
   const [confirm, setConfirm] = useState(false);
   const figures: [string, string][] = [
@@ -196,6 +196,7 @@ function StatementBlock({ cardId, statement: s, counts: c }: { cardId: string; s
             <span className="text-muted">{s.dueDate ? `due ${tableDate(s.dueDate)}` : "no due date"}</span>
           </>
         )}
+        {verdict ? <span className="font-medium text-ink/80">{verdict}</span> : null}
         <span className="ml-auto text-muted">{c ? `${c.rows} row${c.rows === 1 ? "" : "s"}` : "No rows saved"}</span>
       </summary>
       <div className="space-y-3 border-t border-ink/10 px-3 py-3">

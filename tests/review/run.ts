@@ -3,6 +3,9 @@
 import {
   budgetFor,
   budgetVerdict,
+  budgetWords,
+  limitWords,
+  verdictWords,
   dueReminderText,
   dueToRemind,
   emiLoad,
@@ -76,6 +79,13 @@ check("due: zero total and no date left out", ids("2026-12-04").length === 0);
 check("due: window across a month end", same(dueToRemind([S(9, "d", "2027-02", "2027-03-01", 10)], new Set(), "2027-02-26").map((s) => s.statementId), [9]));
 check("due: text", dueReminderText("HDFC Bank", "7043", 52300, "2026-12-02") === "HDFC ••7043: ₹52,300 due on 2 Dec", dueReminderText("HDFC Bank", "7043", 52300, "2026-12-02"));
 check("due: text with paise", dueReminderText("ICICI Bank", "2210", 1234.5, "2027-01-15") === "ICICI ••2210: ₹1,234.50 due on 15 Jan");
+
+// The words a statement line carries on Cards & statements.
+check("words: budget", budgetWords(budgetVerdict(44970, 40000)) === "Over by ₹4,970.00" && budgetWords(budgetVerdict(32000, 40000)) === "Close" && budgetWords(budgetVerdict(1, 40000)) === "On track" && budgetWords({ kind: "none" }) === null);
+check("words: limit", limitWords(limitVerdict(76000, 150000)) === "Very heavy" && limitWords(limitVerdict(52300, 150000)) === "Heavy" && limitWords(limitVerdict(1, 150000)) === null && limitWords({ kind: "na" }) === null);
+check("words: joined", verdictWords(budgetVerdict(44970, 40000), limitVerdict(52300, 150000)) === "Over by ₹4,970.00 · Heavy");
+check("words: limit only", verdictWords({ kind: "none" }, limitVerdict(76000, 150000)) === "Very heavy");
+check("words: nothing to say", verdictWords({ kind: "none" }, { kind: "na" }) === null);
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

@@ -147,3 +147,24 @@ export function dueReminderText(bank: string, last4: string, totalDue: number, d
   const amount = formatINR(totalDue).replace(/\.00$/, "");
   return `${bank.replace(/ Bank$/, "")} ••${last4}: ${amount} due on ${d} ${MONTH_SHORT[m - 1]}`;
 }
+
+/** "Over by ₹4,970.00", "Close", "On track", or null without a budget. */
+export function budgetWords(v: BudgetVerdict): string | null {
+  if (v.kind === "over") return `Over by ${formatINR(v.by)}`;
+  if (v.kind === "close") return "Close";
+  if (v.kind === "onTrack") return "On track";
+  return null;
+}
+
+/** "Heavy", "Very heavy", or null when the limit is fine or unknown. */
+export function limitWords(v: LimitVerdict): string | null {
+  if (v.kind === "veryHeavy") return "Very heavy";
+  if (v.kind === "heavy") return "Heavy";
+  return null;
+}
+
+/** A statement's verdict in words, "Over by ₹4,970.00 · Heavy", or null when there is nothing to say. */
+export function verdictWords(budget: BudgetVerdict, limit: LimitVerdict): string | null {
+  const words = [budgetWords(budget), limitWords(limit)].filter((w): w is string => w !== null);
+  return words.length > 0 ? words.join(" · ") : null;
+}

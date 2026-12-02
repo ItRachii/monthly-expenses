@@ -9,6 +9,7 @@ import { getUserGroups } from "@/lib/groups";
 import { listLoans, pendingGstReason } from "@/lib/loans";
 import { monthLabel } from "@/lib/format";
 import { loadCardReview } from "@/lib/cardReviewData";
+import { verdictWords } from "@/lib/cardReview";
 import { getIncomeHistory } from "@/lib/income";
 import { StatementTabs, type StatementTab } from "./StatementTabs";
 import { Spends, type SpendsStatus } from "./Spends";
@@ -79,6 +80,18 @@ export default async function StatementsPage({
   const cardId = cardParam && cards.some((c) => c.id === cardParam) ? cardParam : null;
   const already = positiveInt(one(sp.already));
 
+  // Each statement's verdict: in words on Cards & statements, and in full
+  // above Spends when a statement is named.
+  const verdicts: Record<number, string> = {};
+  let named: { review: (typeof review.cards)[number]["statements"][number]; label: string } | null = null;
+  for (const c of review.cards) {
+    for (const s of c.statements) {
+      const words = verdictWords(s.budgetVerdict, s.limit);
+      if (words) verdicts[s.statementId] = words;
+      if (s.statementId === statement) named = { review: s, label: c.label };
+    }
+  }
+
   const lines = await listLedger(user.email, statement !== null ? { statementId: statement } : { year: String(year) });
 
   const loanNames: Record<string, string> = {};
@@ -115,10 +128,11 @@ export default async function StatementsPage({
             initialCard={cardId}
             already={already}
             hasStatements={Object.keys(statementLabels).length > 0}
+            review={named}
           />
         }
         emis={<Emis loans={loans} looseLines={looseEmis} />}
-        cards={<CardsAndStatements cards={cards} counts={Object.fromEntries(counts)} />}
+        cards={<CardsAndStatements cards={cards} counts={Object.fromEntries(counts)} verdicts={verdicts} />}
       />
     </div>
   );

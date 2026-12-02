@@ -1,22 +1,6 @@
-import { formatINR, shortDate } from "@/lib/format";
-import { monthLabel } from "@/lib/format";
+import { formatINR, monthLabel, shortDate } from "@/lib/format";
 import type { StatementReview } from "@/lib/cardReviewData";
-import type { BudgetVerdict, LimitVerdict } from "@/lib/cardReview";
-
-/** "Over by ₹4,970", "Close", "On track", or null without a budget. */
-export function budgetWords(v: BudgetVerdict): string | null {
-  if (v.kind === "over") return `Over by ${formatINR(v.by)}`;
-  if (v.kind === "close") return "Close";
-  if (v.kind === "onTrack") return "On track";
-  return null;
-}
-
-/** "Heavy", "Very heavy", or null when the limit is fine or unknown. */
-export function limitWords(v: LimitVerdict): string | null {
-  if (v.kind === "veryHeavy") return "Very heavy";
-  if (v.kind === "heavy") return "Heavy";
-  return null;
-}
+import { budgetWords, limitWords, type BudgetVerdict, type LimitVerdict } from "@/lib/cardReview";
 
 const budgetTone = (v: BudgetVerdict) => (v.kind === "over" ? "text-negative" : v.kind === "close" ? "text-warning" : "text-muted");
 const limitTone = (v: LimitVerdict) => (v.kind === "veryHeavy" ? "text-negative" : v.kind === "heavy" ? "text-warning" : "text-muted");
