@@ -21,9 +21,10 @@ export default auth((req) => {
 });
 
 export const config = {
-  // Everything except the NextAuth routes, Next internals, the PWA shell, and
-  // static assets (which must stay reachable for an installed offline app).
+  // Everything except the NextAuth routes, the cron jobs (no session; each
+  // checks CRON_SECRET itself), Next internals, the PWA shell, and static
+  // assets (which must stay reachable for an installed offline app).
   matcher: [
-    "/((?!api/auth|_next/static|_next/image|manifest.webmanifest|sw.js|offline|favicon.ico|icon-|apple-touch-icon|login-hero|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp)$).*)",
+    "/((?!api/auth|api/cron/|_next/static|_next/image|manifest.webmanifest|sw.js|offline|favicon.ico|icon-|apple-touch-icon|login-hero|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp)$).*)",
   ],
 };

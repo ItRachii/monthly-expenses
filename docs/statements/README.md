@@ -226,3 +226,21 @@ in the rest.
   international rows from a spreadsheet show no exchange rate. The PDF has it.
 - Add-on card rows are not told apart: the column that says whose card it
   was is the name column, which is never read.
+
+## Card review and due reminders
+
+The Overview tab judges each statement from its saved rows, on every load:
+
+- **Spent** is every charge on the statement except credits and rows marked Not mine. Against the card's budget it reads On track (under 80%), Close (80% to 100%) or Over by the difference.
+- **Limit used** is the total due as a share of the credit limit. Above 30% is Heavy, above 50% Very heavy. It shows n/a when the statement has no summary (ICICI's CSV).
+- **EMI load** is every active loan's latest instalment against this month's regular income, as a whole percent, shown as "over 100%" above that. Income itself is never sent to the page.
+
+A budget is stored per card from a statement on. Nothing else is stored; see `src/lib/cardReview.ts`.
+
+### Due-date reminders
+
+A daily Vercel cron (`vercel.json`, 03:30 UTC, 09:00 in India) calls `/api/cron/card-due`. For each card's latest statement with a due date and something to pay, it sends one reminder, from three days before the due date up to and including it, never after: "HDFC ••7043: ₹52,300 due on 2 Dec". It goes to the owner as an in-app notification and as a push to every device they turned push on for. Tapping it opens the Overview. `due_reminders` records each one sent, so a statement is reminded about once, even when re-imported.
+
+The owner can turn reminders off on Profile ("Card due reminders"); off silences both.
+
+**Setup:** set `CRON_SECRET` in Vercel (Production). Vercel sends it to the job; the route refuses any request without it, and does nothing at all when it is not set. The route sits outside the sign-in middleware for that reason.

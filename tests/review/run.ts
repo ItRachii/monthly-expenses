@@ -16,6 +16,7 @@ import {
   type DueCandidate,
   type ReviewLine,
 } from "../../src/lib/cardReview";
+import { cronAuthorized } from "../../src/lib/cronAuth";
 
 let failures = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -86,6 +87,14 @@ check("words: limit", limitWords(limitVerdict(76000, 150000)) === "Very heavy" &
 check("words: joined", verdictWords(budgetVerdict(44970, 40000), limitVerdict(52300, 150000)) === "Over by ₹4,970.00 · Heavy");
 check("words: limit only", verdictWords({ kind: "none" }, limitVerdict(76000, 150000)) === "Very heavy");
 check("words: nothing to say", verdictWords({ kind: "none" }, { kind: "na" }) === null);
+
+// The daily job only runs for Vercel's cron, which sends the secret.
+check("cron: right secret", cronAuthorized("Bearer s3cret-value", "s3cret-value") === true);
+check("cron: no header", cronAuthorized(null, "s3cret-value") === false);
+check("cron: wrong secret", cronAuthorized("Bearer s3cret-valuX", "s3cret-value") === false);
+check("cron: other length", cronAuthorized("Bearer s3cret", "s3cret-value") === false);
+check("cron: no scheme", cronAuthorized("s3cret-value", "s3cret-value") === false);
+check("cron: secret not set", cronAuthorized("Bearer ", undefined) === false && cronAuthorized("Bearer ", "") === false);
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

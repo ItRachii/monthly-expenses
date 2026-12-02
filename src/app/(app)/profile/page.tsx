@@ -3,6 +3,8 @@ import { doSignOut } from "@/lib/actions/auth";
 import { ThemeSelect } from "@/components/ThemeSelect";
 import { PushToggle } from "@/components/AppBadge";
 import { vapidPublicKey } from "@/lib/push";
+import { statementsEnabled } from "@/lib/features";
+import { DueRemindersToggle } from "./DueRemindersToggle";
 import { ProfileForm } from "./ProfileForm";
 import { ownEmail } from "@/lib/users";
 import { IncomeSection } from "./IncomeSection";
@@ -48,6 +50,8 @@ export default async function ProfilePage() {
       </section>
 
       <PushToggle vapidKey={vapidPublicKey()} />
+
+      {statementsEnabled() ? <DueRemindersToggle initial={user.appUser.cardDueReminders} /> : null}
 
       <form action={doSignOut}>
         <button type="submit" className="btn-danger">
