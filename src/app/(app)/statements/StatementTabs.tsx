@@ -3,19 +3,26 @@
 import { useState, type ReactNode } from "react";
 import { Tabs } from "@/components/Tabs";
 
-export type StatementTab = "spends" | "emis" | "cards";
+export type StatementTab = "overview" | "spends" | "emis" | "cards";
+
+const LABEL: Record<StatementTab, string> = { overview: "Overview", spends: "Spends", emis: "EMIs", cards: "Cards & statements" };
 
 /**
- * The three tabs of /statements. Switching only rewrites `tab` in the
- * address, so the other filters stay and nothing reloads.
+ * The tabs of /statements. Switching only rewrites `tab` in the address,
+ * so the other filters stay and nothing reloads. The default tab carries
+ * no `tab` in the address.
  */
 export function StatementTabs({
   initial,
+  defaultTab,
+  overview,
   spends,
   emis,
   cards,
 }: {
   initial: StatementTab;
+  defaultTab: StatementTab;
+  overview: ReactNode;
   spends: ReactNode;
   emis: ReactNode;
   cards: ReactNode;
@@ -25,7 +32,7 @@ export function StatementTabs({
   function pick(next: StatementTab) {
     setTab(next);
     const url = new URL(window.location.href);
-    if (next === "spends") url.searchParams.delete("tab");
+    if (next === defaultTab) url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
     window.history.replaceState(null, "", url);
   }
@@ -38,14 +45,15 @@ export function StatementTabs({
           value={tab}
           onChange={pick}
           tabs={[
+            { id: "overview", label: "Overview" },
             { id: "spends", label: "Spends" },
             { id: "emis", label: "EMIs" },
             { id: "cards", label: "Cards & statements", shortLabel: "Cards" },
           ]}
         />
       </div>
-      <div role="tabpanel" aria-label={tab === "spends" ? "Spends" : tab === "emis" ? "EMIs" : "Cards & statements"}>
-        {tab === "spends" ? spends : tab === "emis" ? emis : cards}
+      <div role="tabpanel" aria-label={LABEL[tab]}>
+        {tab === "overview" ? overview : tab === "spends" ? spends : tab === "emis" ? emis : cards}
       </div>
     </div>
   );

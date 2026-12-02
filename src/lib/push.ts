@@ -8,6 +8,9 @@ import { buildPushPayload } from "./pushPayload";
 
 let configured: boolean | null = null;
 
+/** The heading of a notification that belongs to no group. */
+const CARD_TITLE = "Card statements";
+
 function ensureConfigured(): boolean {
   if (configured !== null) return configured;
   const pub = process.env.VAPID_PUBLIC_KEY;
@@ -48,13 +51,19 @@ export async function deletePushSubscription(userId: string, endpoint: string): 
 }
 
 /**
- * Sends one push per device of each recipient: the group, the message, and
- * their unread count for the icon badge. Best-effort, like the in-app
+ * Sends one push per device of each recipient: the group (or, with no
+ * group, the given title), the message, and their unread count for the
+ * icon badge. Best-effort, like the in-app
  * notification it follows: failures are logged, devices the push service
  * says are gone are removed, and nothing is thrown.
  */
 export async function pushToUsers(params: {
-  groupId: string;
+  /** Null for a notification about no group, such as a card reminder. */
+  groupId: string | null;
+  /** The heading when there is no group. */
+  title?: string;
+  /** Pushes with the same tag replace each other on a device. */
+  tag?: string;
   message: string;
   /** Each recipient and where tapping their notification goes. */
   recipients: { userId: string; url: string }[];
@@ -66,7 +75,7 @@ export async function pushToUsers(params: {
     if (subs.length === 0) return;
     const userIds = [...new Set(subs.map((s) => s.userId))];
     const [group, counts] = await Promise.all([
-      prisma.group.findUnique({ where: { id: params.groupId }, select: { name: true } }),
+      params.groupId ? prisma.group.findUnique({ where: { id: params.groupId }, select: { name: true } }) : Promise.resolve(null),
       prisma.notification.groupBy({
         by: ["recipientEmail"],
         where: { recipientEmail: { in: userIds }, isRead: false },
@@ -79,7 +88,8 @@ export async function pushToUsers(params: {
       subs.map(async (s) => {
         const payload = buildPushPayload({
           groupId: params.groupId,
-          groupName: group?.name ?? "",
+          groupName: params.groupId ? group?.name ?? "" : params.title ?? CARD_TITLE,
+          tag: params.tag,
           message: params.message,
           url: urlOf.get(s.userId) ?? "/notifications",
           unread: unreadOf.get(s.userId) ?? 0,

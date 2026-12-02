@@ -9,7 +9,8 @@ import { notifyGroup } from "@/lib/notifications";
 import { nameForOthers } from "@/lib/users";
 import { formatINR } from "@/lib/format";
 import { deleteLoan, renameLoan } from "@/lib/loans";
-import { cleanText } from "@/lib/validate";
+import { cleanText, isValidMonth, parseMoney } from "@/lib/validate";
+import { setBudget } from "@/lib/cardBudgets";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -17,6 +18,25 @@ async function requireEmail(): Promise<string | null> {
   if (!statementsEnabled()) return null;
   const session = await auth();
   return session?.user?.email ?? null;
+}
+
+/** Sets a card's spending budget from one of its statements on. */
+export async function setBudgetAction(cardId: string, fromPeriod: string, amount: string): Promise<Result> {
+  const email = await requireEmail();
+  if (!email) return { ok: false, error: "Not signed in." };
+  const value = parseMoney(amount);
+  if (value === null || !(value > 0)) return { ok: false, error: "Enter a budget like 40000." };
+  if (typeof cardId !== "string" || typeof fromPeriod !== "string" || !isValidMonth(fromPeriod)) {
+    return { ok: false, error: "Pick one of this card's statements." };
+  }
+  const statement = await prisma.cardStatement.findFirst({ where: { cardId, period: fromPeriod, card: { ownerEmail: email } }, select: { id: true } });
+  if (!statement) {
+    const owned = await prisma.card.findFirst({ where: { id: cardId, ownerEmail: email }, select: { id: true } });
+    return { ok: false, error: owned ? "Pick one of this card's statements." : "That card is not yours." };
+  }
+  if (!(await setBudget(email, cardId, fromPeriod, value))) return { ok: false, error: "That card is not yours." };
+  revalidatePath("/statements");
+  return { ok: true };
 }
 
 export async function deleteLoanAction(loanKey: string): Promise<Result> {

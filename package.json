@@ -12,6 +12,7 @@
     "db:push": "prisma db push",
     "test:statements": "tsx tests/statements/run.ts",
     "test:money": "tsx tests/money/run.ts",
+    "test:review": "tsx tests/review/run.ts",
     "test:landing": "tsx tests/landing/run.ts",
     "test:duplicates": "tsx tests/duplicates/run.ts",
     "test:ledger": "tsx tests/ledger/run.ts",

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
 import { updateName } from "@/lib/users";
 import { getIncomeHistory, getIncomeItems } from "@/lib/income";
 import { type IncomeEntry, type IncomeItem } from "@/lib/incomeMath";
@@ -37,4 +38,13 @@ export async function saveProfileAction(
   await updateName(email, first, cleanText(lastName, 40) || null);
   revalidatePath("/", "layout");
   return { ok: true, message: "Profile updated successfully!" };
+}
+
+/** Turns card due-date reminders on or off for the signed-in account. */
+export async function setDueRemindersAction(on: boolean): Promise<{ ok: boolean }> {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email || typeof on !== "boolean") return { ok: false };
+  await prisma.appUser.update({ where: { email }, data: { cardDueReminders: on } });
+  return { ok: true };
 }

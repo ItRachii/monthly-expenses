@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { after } from "next/server";
-import { prisma } from "./prisma";
+import { prisma, type Db } from "./prisma";
 import { getGroupMembers } from "./groups";
 import { pushToUsers } from "./push";
 
@@ -11,80 +11,19 @@ export type NotificationType =
   | "settlement_recorded"
   | "group_renamed"
   | "member_added"
-  | "member_joined";
+  | "member_joined"
+  | "card_due";
 
-/** A deleted expense as it was, since there is no row left to show. */
-export interface DeletedExpense {
-  date: string;
-  item: string;
-  category: string;
-  amount: number;
-  /** The receipt it belonged to, so its crossed-out row can sit under that receipt. */
-  receiptId?: string;
-}
-
-/**
- * What a notification points at, so opening it lands on the record:
- * - expenses: the ids added or edited (one, or a receipt's or import's rows);
- * - deleted: what went, as a snapshot of each (one expense), or only a
- *   count and total when many went at once (a removed card or statement
- *   leaves no item names behind);
- * - settlement: the recorded payment (older ones also stored the month
- *   it was for, which is no longer read: balances are all-time).
- */
-export type NotificationTarget =
-  | { kind: "expenses"; ids: number[] }
-  | { kind: "deleted"; items: DeletedExpense[]; count: number; total: number }
-  | { kind: "settlement"; id: number };
-
-const isInt = (n: unknown): n is number => Number.isInteger(n);
-const isStr = (v: unknown): v is string => typeof v === "string";
-const isNum = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
-const isYmd = (v: unknown): v is string => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
-
-/** Reads a stored target back, or null when it is missing or malformed. */
-export function parseTarget(raw: unknown): NotificationTarget | null {
-  if (!raw || typeof raw !== "object") return null;
-  const t = raw as Record<string, unknown>;
-  if (t.kind === "expenses" && Array.isArray(t.ids) && t.ids.length > 0 && t.ids.every(isInt)) {
-    return { kind: "expenses", ids: t.ids };
-  }
-  if (t.kind === "deleted" && Array.isArray(t.items) && isInt(t.count) && isNum(t.total)) {
-    const items = t.items.filter(
-      (i): i is DeletedExpense =>
-        !!i && typeof i === "object" && isYmd((i as DeletedExpense).date) && isStr((i as DeletedExpense).item) && isStr((i as DeletedExpense).category) && isNum((i as DeletedExpense).amount),
-    );
-    return {
-      kind: "deleted",
-      items: items.map((i) => ({ date: i.date, item: i.item, category: i.category, amount: i.amount, ...(isStr(i.receiptId) ? { receiptId: i.receiptId } : {}) })),
-      count: t.count,
-      total: t.total,
-    };
-  }
-  if (t.kind === "settlement" && isInt(t.id)) {
-    return { kind: "settlement", id: t.id };
-  }
-  return null;
-}
-
-/**
- * Where opening a notification goes: the group, on the tab that holds its
- * record, with the notification's id so the page can find and highlight
- * that record. Older notifications with no target just open the group.
- */
-export function notificationHref(n: { id: number; groupId: string; target: NotificationTarget | null }): string {
-  const base = `/g/${encodeURIComponent(n.groupId)}`;
-  if (!n.target) return base;
-  const tab = n.target.kind === "settlement" ? "balances" : "expenses";
-  return `${base}?tab=${tab}&n=${n.id}`;
-}
+import { notificationHref, parseTarget, type NotificationTarget } from "./notificationTargets";
+export { notificationHref, parseTarget, type DeletedExpense, type NotificationTarget } from "./notificationTargets";
 
 // Deliberately excludes actor_email: the client renders only the message
 // (which uses display names), so the actor's address never leaves the server.
 export interface NotificationDTO {
   id: number;
-  groupId: string;
-  /** The group's current name, so each item says where it happened. */
+  /** Null for a notification about no group (a card reminder). */
+  groupId: string | null;
+  /** The group's current name, so each item says where it happened; "Card statements" with no group. */
   groupName: string;
   type: string;
   message: string;
@@ -139,6 +78,49 @@ export async function notifyGroup(params: {
   }));
 }
 
+/** Where a notification with no group says it happened. */
+const CARD_TITLE = "Card statements";
+
+/**
+ * One notification for the owner alone, with no group and no actor: a card
+ * due-date reminder. Written with `db`, so a caller can make it part of its
+ * own transaction; it returns the push to send once that commits. The push
+ * is best-effort, like a group's.
+ */
+export async function notifyOwner(
+  params: {
+    recipient: string;
+    type: "card_due";
+    message: string;
+    target: NotificationTarget;
+    /** Pushes with the same tag replace each other on a device. */
+    tag: string;
+  },
+  db: Db = prisma,
+): Promise<() => void> {
+  const n = await db.notification.create({
+    data: {
+      recipientEmail: params.recipient,
+      groupId: null,
+      actorEmail: null,
+      type: params.type,
+      message: params.message,
+      target: params.target as unknown as Prisma.InputJsonObject,
+    },
+    select: { id: true },
+  });
+  return () =>
+    after(() =>
+      pushToUsers({
+        groupId: null,
+        title: CARD_TITLE,
+        tag: params.tag,
+        message: params.message,
+        recipients: [{ userId: params.recipient, url: notificationHref({ id: n.id, groupId: null, target: params.target }) }],
+      }),
+    );
+}
+
 /** Unread notifications only: once seen, an item leaves the tab for good. */
 export async function getNotifications(
   email: string,
@@ -153,7 +135,7 @@ export async function getNotifications(
   return rows.map((n) => ({
     id: n.id,
     groupId: n.groupId,
-    groupName: n.group.name,
+    groupName: n.group?.name ?? CARD_TITLE,
     type: n.type,
     message: n.message,
     isRead: n.isRead,

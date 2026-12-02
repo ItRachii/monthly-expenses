@@ -134,6 +134,10 @@ model AppUser {
    * Last month (YYYY-MM) the "anything extra?" question was answered for.
    */
   extraIncomeAsked String?   @map("extra_income_asked")
+  /**
+   * Card due-date reminders on or off for the account. On by default.
+   */
+  cardDueReminders Boolean   @default(true) @map("card_due_reminders")
   lastSignInAt     DateTime? @map("last_sign_in_at")
 
   @@map("app_users")
@@ -230,8 +234,9 @@ model GroupJoinLink {
 model Notification {
   id             Int      @id @default(autoincrement())
   recipientEmail String   @map("recipient_email")
-  groupId        String   @map("group_id")
-  actorEmail     String   @map("actor_email")
+  /// Null for a notification about no group (a card due-date reminder).
+  groupId        String?  @map("group_id")
+  actorEmail     String?  @map("actor_email")
   type           String
   message        String
   isRead         Boolean  @default(false) @map("is_read")
@@ -239,7 +244,7 @@ model Notification {
   /// What it points at: expense ids, a deleted expense's snapshot, or a
   /// payment id. Null on notifications from before it existed.
   target         Json?
-  group          Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  group          Group?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
   @@index([recipientEmail, isRead, createdAt(sort: Desc)], map: "notifications_recipient_idx")
   @@map("notifications")
@@ -303,6 +308,7 @@ model Card {
   instalments EmiInstalment[]
   lines       StatementLine[]
   loans       Loan[]
+  budgets     CardBudget[]
 
   @@unique([ownerEmail, bank, last4], map: "cards_owner_bank_last4_key")
   @@map("cards")
@@ -334,6 +340,7 @@ model CardStatement {
   card               Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
   expenses           Expense[]
   lines              StatementLine[]
+  dueReminder        DueReminder?
 
   @@unique([cardId, period], map: "card_statements_card_period_key")
   @@map("card_statements")
@@ -511,4 +518,29 @@ model PushSubscription {
 
   @@index([userId], map: "push_subscriptions_user_idx")
   @@map("push_subscriptions")
+}
+
+// A card's spending budget from one statement period on. The budget for a
+// period is the latest row on or before it; the first also covers earlier
+// statements (see src/lib/cardReview.ts).
+model CardBudget {
+  id              Int      @id @default(autoincrement())
+  cardId          String   @map("card_id")
+  effectivePeriod String   @map("effective_period")
+  amount          Float
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  card            Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([cardId, effectivePeriod], map: "card_budgets_card_period_key")
+  @@map("card_budgets")
+}
+
+// One row per due-date reminder sent, so the daily job never sends twice.
+model DueReminder {
+  id          Int           @id @default(autoincrement())
+  statementId Int           @unique(map: "due_reminders_statement_key") @map("statement_id")
+  sentAt      DateTime      @default(now()) @map("sent_at") @db.Timestamptz(6)
+  statement   CardStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+
+  @@map("due_reminders")
 }

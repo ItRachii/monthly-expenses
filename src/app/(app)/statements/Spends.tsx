@@ -21,6 +21,8 @@ import { MONTH_SHORT, formatINR, monthLabel } from "@/lib/format";
 import { DuplicatesDialog, NewCategoryDialog, type DuplicateItem } from "./parts";
 import { SpendRow } from "./SpendRow";
 import { NotMineDialog, SpendsBar } from "./SpendsBar";
+import { StatementVerdict } from "./StatementVerdict";
+import type { StatementReview } from "@/lib/cardReviewData";
 
 export type SpendsStatus = "all" | "personal" | "notMine" | "notAdded";
 
@@ -53,6 +55,7 @@ export function Spends({
   initialCard,
   already,
   hasStatements,
+  review,
 }: {
   lines: LedgerLine[];
   cards: { id: string; label: string }[];
@@ -70,6 +73,8 @@ export function Spends({
   /** Rows a fresh import found already on file. */
   already: number | null;
   hasStatements: boolean;
+  /** The named statement's budget and limit figures, shown above its rows. */
+  review: { review: StatementReview; label: string } | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -151,6 +156,8 @@ export function Spends({
   /** Reloads with a new year, or without the statement, keeping the card and status. */
   function go(nextYear: string | null) {
     const p = new URLSearchParams();
+    // Spends is not the default tab once a statement exists: name it.
+    p.set("tab", "spends");
     if (nextYear) p.set("year", nextYear);
     if (filter.cardId) p.set("card", filter.cardId);
     if (typeof filter.status === "string" && filter.status !== "all") p.set("status", filter.status);
@@ -230,6 +237,11 @@ export function Spends({
 
   return (
     <div className={`space-y-4 ${selected.length > 0 ? "pb-40" : ""}`}>
+      {review ? (
+        <section className="card">
+          <StatementVerdict review={review.review} label={review.label} />
+        </section>
+      ) : null}
       {alreadyNote ? (
         <div className="alert-info flex items-start justify-between gap-3">
           <span>
