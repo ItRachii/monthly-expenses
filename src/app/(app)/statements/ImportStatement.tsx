@@ -172,7 +172,9 @@ export function ImportStatement({
           },
         }
       : undefined;
-    const lineage = lineagePayload(p.rows, p.period);
+    // The month from the file, or the one picked here: instalments and GST
+    // matches are filed under it, and the loans are kept from it.
+    const lineage = lineagePayload(p.rows, header.period);
     const loans: LoanSummaryPayload[] = p.loans.flatMap((l) =>
       l.last4
         ? [
