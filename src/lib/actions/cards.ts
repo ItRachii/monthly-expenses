@@ -3,23 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { statementsEnabled } from "@/lib/features";
-import {
-  deleteCard,
-  deleteCardStatement,
-  planCardRemoval,
-  planStatementRemoval,
-  saveCardStatement,
-  validateSaveInput,
-  type RemovalPlan,
-  type SaveStatementInput,
-} from "@/lib/cards";
+import { deleteCard, deleteCardStatement, planCardRemoval, planStatementRemoval, type RemovalPlan } from "@/lib/cards";
 import { prisma } from "@/lib/prisma";
 import { notifyGroup } from "@/lib/notifications";
 import { nameForOthers } from "@/lib/users";
 import { formatINR } from "@/lib/format";
-import { deleteLoan, renameLoan, saveLineage, validateLineage } from "@/lib/loans";
+import { deleteLoan, renameLoan } from "@/lib/loans";
 import { cleanText } from "@/lib/validate";
-import type { LineagePayload } from "@/lib/statements/lineage";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -27,26 +17,6 @@ async function requireEmail(): Promise<string | null> {
   if (!statementsEnabled()) return null;
   const session = await auth();
   return session?.user?.email ?? null;
-}
-
-/**
- * Files a parsed statement's summary under the signed-in user's card, and
- * the EMI instalments it billed, with the GST charges traced to earlier ones.
- */
-export async function saveStatementSummaryAction(input: SaveStatementInput, lineage?: LineagePayload): Promise<Result> {
-  const email = await requireEmail();
-  if (!email) return { ok: false, error: "Not signed in." };
-  // Everything is checked before anything is saved, and saved together:
-  // an error never leaves the summary filed without its instalments.
-  const invalid = validateSaveInput(input) ?? (lineage ? validateLineage(lineage) : null);
-  if (invalid) return { ok: false, error: invalid };
-  await prisma.$transaction(async (tx) => {
-    const { cardId } = await saveCardStatement(email, input, tx);
-    if (lineage) await saveLineage(email, cardId, lineage, tx);
-  }, { maxWait: 10_000, timeout: 120_000 });
-  // Tracing a pending GST charge renames an expense and clears its warning.
-  revalidatePath("/", "layout");
-  return { ok: true };
 }
 
 export async function deleteLoanAction(loanKey: string): Promise<Result> {

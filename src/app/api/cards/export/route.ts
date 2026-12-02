@@ -4,8 +4,9 @@ import { statementsEnabled } from "@/lib/features";
 import { buildCardWorkbook } from "@/lib/cardExport";
 
 // GET /api/cards/export?id=<cardId>[&period=YYYY-MM]
-// Streams an .xlsx of the card's whole history (statements, the expenses
-// imported from them, and its EMI instalments), or of one statement's.
+// Streams an .xlsx of the card's whole history (statements, every card row
+// with its status on the Card rows sheet, the expenses imported from them,
+// and its EMI instalments), or of one statement's.
 export async function GET(req: Request) {
   if (!statementsEnabled()) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const session = await auth();

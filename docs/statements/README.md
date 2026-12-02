@@ -195,7 +195,8 @@ user's own id, never a group.
 
 Removing a statement or a card deletes its lines with it, along with the
 expenses and EMI records it deletes. A line whose expense sits in a group
-the user has left goes too; the expense stays. The confirmation counts the
+the user has left goes too; the expense stays. Hand-entered expenses that
+were linked to a row are kept and unlinked. The confirmation counts the
 card rows that go, and its Excel export has a Card rows sheet with every
 line and its status first.
 
@@ -217,7 +218,7 @@ in the rest.
 - Importing the same statement twice no longer creates the rows twice.
   Each row lands on its line already on file (see Storage), so a PDF and a
   spreadsheet of one month, or a month read differently, give one line per
-  spend. Expenses are never touched by a re-import.
+  spend. A re-import never adds or deletes expenses.
 - Tracing a pending GST charge renames the expense even if its description
   was edited in between. The amount, date and category are never touched.
 - Scanned (image) PDFs are not read.
