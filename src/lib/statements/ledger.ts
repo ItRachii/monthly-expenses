@@ -184,6 +184,57 @@ export function cleanNotMineName(raw: string): string | null {
 /** A loan's figures as a statement summary gave them. */
 export interface LoanSummaryPayload { last4: string; type: string | null; bookedOn: string | null; amount: number | null; tenureMonths: number | null; ratePct: number | null; principalOutstanding: number | null; remainingMonths: number | null }
 
+/** The summary for a loan by its last four digits. Null when none or more than one share them. */
+export function loanSummaryFor(loanLast4: string | null, summaries: LoanSummaryPayload[]): LoanSummaryPayload | null {
+  if (!loanLast4) return null;
+  const hits = summaries.filter((s) => s.last4 === loanLast4);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** The tenure in an instalment text: "3 of 12" gives 12. */
+export function tenureFromInstalment(text: string | null): number | null {
+  const m = /^\s*\d+\s+of\s+(\d+)\s*$/i.exec(text ?? "");
+  const n = m ? Number(m[1]) : 0;
+  return n >= 1 && n <= 600 ? n : null;
+}
+
+export interface LoanProgress {
+  paidCount: number; tenure: number | null; monthly: number;
+  paid: { principal: number; interest: number; gst: number; total: number };
+  /** YYYY-MM of the last instalment, or null when the tenure is unknown. */
+  endsOn: string | null; active: boolean;
+}
+
+/** YYYY-MM moved by n months. */
+function addMonths(ym: string, n: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  const t = y * 12 + (m - 1) + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+}
+
+/** Where a loan stands, from its instalments on record (any order). */
+export function loanProgress(
+  instalments: { instalmentNo: number | null; date: string; principal: number; interest: number; gst: number | null; period: string }[],
+  tenure: number | null,
+  latestCardPeriod: string | null,
+): LoanProgress {
+  const sorted = [...instalments].sort((a, b) => a.date.localeCompare(b.date));
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  let principal = 0, interest = 0, gst = 0;
+  for (const i of sorted) { principal += i.principal; interest += i.interest; gst += i.gst ?? 0; }
+  principal = round2(principal); interest = round2(interest); gst = round2(gst);
+  const paidCount = sorted.length;
+  const endsOn = first && tenure !== null ? addMonths(first.date.slice(0, 7), tenure - 1 - ((first.instalmentNo ?? 1) - 1)) : null;
+  // The latest instalment is the last one billed in its own period.
+  const lastOfPeriod = !!last && sorted.every((i) => i.period !== last.period || i.date <= last.date);
+  const active = !!last && last.period === latestCardPeriod && (tenure === null || paidCount < tenure || lastOfPeriod);
+  return {
+    paidCount, tenure, monthly: last ? round2(last.principal + last.interest) : 0,
+    paid: { principal, interest, gst, total: round2(principal + interest + gst) }, endsOn, active,
+  };
+}
+
 /** What a statement needs before any line is saved. An error sentence, or null. */
 export function validateStatementHeader(h: { bank: string; last4: string; period: string }): string | null {
   if (!/^\d{4}$/.test(h.last4)) return "Enter the last four digits of the card.";

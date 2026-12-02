@@ -1,5 +1,5 @@
 // Unit checks for the card spends ledger (no database). Run with `npm run test:ledger`.
-import { canSelect, cleanNotMineName, filterLines, groupByMonth, ledgerTotals, matchLines, rowToLine, statusOf, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
+import { canSelect, cleanNotMineName, filterLines, groupByMonth, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
 import type { StatementRow } from "../../src/lib/statements/types";
 
 let failures = 0;
@@ -96,5 +96,16 @@ check("header: ok", validateStatementHeader({ bank: "icici", last4: "2210", peri
 check("not mine: trims and collapses", cleanNotMineName("  Dad   and  Mom ") === "Dad and Mom");
 check("not mine: empty is refused", cleanNotMineName("   ") === null);
 check("not mine: 40 at most", cleanNotMineName("x".repeat(60))!.length === 40);
+
+check("tenure: parsed", tenureFromInstalment("4 of 12") === 12 && tenureFromInstalment(null) === null && tenureFromInstalment("4") === null);
+const s = (last4: string) => ({ last4, type: "Smart EMI", bookedOn: null, amount: 80000, tenureMonths: 12, ratePct: 15, principalOutstanding: 48200, remainingMonths: 8 });
+check("summary: one match", loanSummaryFor("8470", [s("8470"), s("1193")])?.principalOutstanding === 48200);
+check("summary: shared digits are skipped", loanSummaryFor("8470", [s("8470"), s("8470")]) === null);
+const ins = [1, 2, 3, 4].map((n) => ({ instalmentNo: n, date: `2026-${String(7 + n).padStart(2, "0")}-05`, principal: 6000, interest: 900, gst: n < 4 ? 162 : null, period: `2026-${String(7 + n).padStart(2, "0")}` }));
+const pr = loanProgress(ins, 12, "2026-11");
+check("progress: counts and money", pr.paidCount === 4 && pr.monthly === 6900 && same(pr.paid, { principal: 24000, interest: 3600, gst: 486, total: 28086 }));
+check("progress: ends", pr.endsOn === "2027-07" && pr.active);
+check("progress: ended", !loanProgress(ins, 4, "2026-12").active);
+check("progress: unknown tenure", loanProgress(ins, null, "2026-11").endsOn === null && loanProgress(ins, null, "2026-11").active);
 
 process.exit(failures ? 1 : 0);

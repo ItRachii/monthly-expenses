@@ -14,12 +14,12 @@ import { cleanText, isValidAmount, isValidDateISO } from "@/lib/validate";
 import { statementsEnabled } from "@/lib/features";
 import { BANK_LABEL, fileStatementShell, saveCardStatement, validateSaveInput, type SaveStatementInput } from "@/lib/cards";
 import type { Bank } from "@/lib/statements/types";
-import { recordPendingGst, saveLineage, validateLineage } from "@/lib/loans";
+import { recordPendingGst, saveLineage, upsertLoans, validateLineage } from "@/lib/loans";
 import { findImportDuplicates, importKeyFor, type CardRef, type DuplicateView } from "@/lib/statementDuplicates";
 import type { LineagePayload } from "@/lib/statements/lineage";
-import { cleanNotMineName, validateStatementHeader, type LinePayload, type LoanSummaryPayload } from "@/lib/statements/ledger";
+import { cleanNotMineName, tenureFromInstalment, validateStatementHeader, type LinePayload, type LoanSummaryPayload } from "@/lib/statements/ledger";
 import { deleteExpenseAction } from "@/lib/actions/expenses";
-import { cleanLines, saveLines } from "@/lib/statementLines";
+import { cleanLines, renameTracedGstLines, saveLines } from "@/lib/statementLines";
 
 export interface ImportRow {
   date: string;
@@ -331,7 +331,7 @@ export async function saveStatementAction(input: {
   summary?: SaveStatementInput;
   lines: LinePayload[];
   lineage?: LineagePayload;
-  /** Accepted for now; filled in by a later step. */
+  /** Each loan's figures as the statement's loan summary gave them. */
   loans?: LoanSummaryPayload[];
 }): Promise<
   { ok: true; statementId: number; created: number; updated: number; removed: number; alreadyOnFile: number } | { ok: false; error: string }
@@ -347,6 +347,13 @@ export async function saveStatementAction(input: {
   const lines = cleanLines(input.lines);
   if (typeof lines === "string") return { ok: false, error: lines };
 
+  // The largest tenure each loan's EMI lines mention.
+  const tenures: Record<string, number> = {};
+  for (const l of lines) {
+    const t = l.kind === "emi" && l.loanKey ? tenureFromInstalment(l.instalment) : null;
+    if (t !== null && l.loanKey && t > (tenures[l.loanKey] ?? 0)) tenures[l.loanKey] = t;
+  }
+
   try {
     const result = await prisma.$transaction(
       async (tx) => {
@@ -360,7 +367,12 @@ export async function saveStatementAction(input: {
                 period: input.card.period,
               }, tx);
         const counts = await saveLines(tx, email, { cardId: filed.cardId, statementId: filed.statementId, bank: header.bank, last4: header.last4 }, lines);
-        if (input.lineage && !validateLineage(input.lineage)) await saveLineage(email, filed.cardId, input.lineage, tx);
+        if (input.lineage && !validateLineage(input.lineage)) {
+          await saveLineage(email, filed.cardId, input.lineage, tx);
+          await upsertLoans(tx, email, filed.cardId, input.lineage, Array.isArray(input.loans) ? input.loans : [], tenures);
+          // Stored GST lines whose instalment is now known take its name.
+          await renameTracedGstLines(tx, email, input.lineage.instalments.map((i) => i.refKey).filter((k): k is string => !!k));
+        }
         return { statementId: filed.statementId, ...counts };
       },
       { maxWait: 10_000, timeout: 120_000 },

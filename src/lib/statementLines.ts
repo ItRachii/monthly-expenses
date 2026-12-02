@@ -1,7 +1,8 @@
 // Saves every row of a statement as a statement line, and reads them back
 // for the ledger. No expenses are made here.
 import { Prisma } from "@prisma/client";
-import { prisma } from "./prisma";
+import { prisma, type Db } from "./prisma";
+import { gstLineageName } from "./statements/lineage";
 import { cleanText, isValidAmount, isValidDateISO } from "./validate";
 import { importKeyFor } from "./statementDuplicates";
 import { matchLines, type IncomingLine, type LedgerLine, type LinePayload, type StoredLine } from "./statements/ledger";
@@ -172,4 +173,20 @@ export async function listLedger(ownerEmail: string, by: { year: string } | { st
       notMineFor: r.notMineFor,
     };
   });
+}
+
+/**
+ * A stored GST line whose instalment is now on record takes the instalment's
+ * lineage name and is no longer untraced. Only the owner's lines, and only
+ * those that cite one of these reference keys.
+ */
+export async function renameTracedGstLines(db: Db, ownerEmail: string, refKeys: string[]): Promise<void> {
+  if (refKeys.length === 0) return;
+  const instalments = await db.emiInstalment.findMany({ where: { ownerEmail, refKey: { in: refKeys } } });
+  for (const inst of instalments) {
+    await db.statementLine.updateMany({
+      where: { ownerEmail, untracedRefKey: inst.refKey },
+      data: { description: gstLineageName(inst), untracedRefKey: null },
+    });
+  }
 }

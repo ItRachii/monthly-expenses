@@ -4,6 +4,8 @@
 import { createHmac } from "crypto";
 import { inTransaction, prisma, type Db } from "./prisma";
 import { formatDate, formatINR, monthLabel, shortDate } from "./format";
+import { cleanText } from "./validate";
+import { loanProgress, loanSummaryFor, statusOf, type LedgerLine, type LineStatus, type LoanProgress, type LoanSummaryPayload } from "./statements/ledger";
 import { piiSecret } from "./piiCrypto";
 import { gstLineageName, type KnownInstalment, type LineagePayload } from "./statements/lineage";
 
@@ -78,6 +80,55 @@ export async function saveLineage(ownerEmail: string, cardId: string | null, p: 
     await db.emiInstalment.updateMany({ where, data: { gst: g.gst, gstPeriod: g.gstPeriod } });
   }
   await resolvePendingGst(ownerEmail, p.instalments.map((i) => i.refKey).filter((k): k is string => !!k), db);
+}
+
+/** The name a loan gets before the user picks one. */
+export function defaultLoanName(last4: string | null): string {
+  return `Loan ••${last4 ?? "?"}`;
+}
+
+/**
+ * Makes sure each loan in the payload has a row of its own. A new row is
+ * named after its last four digits; an existing name is never touched.
+ * Figures come from the statement's loan summary when exactly one matches,
+ * and a stored figure is only replaced by a value that is there.
+ */
+export async function upsertLoans(
+  db: Db,
+  ownerEmail: string,
+  cardId: string | null,
+  p: LineagePayload,
+  summaries: LoanSummaryPayload[],
+  tenures: Record<string, number>,
+): Promise<void> {
+  const last4s = new Map<string, string | null>();
+  for (const i of p.instalments) last4s.set(i.loanKey, last4s.get(i.loanKey) ?? i.loanLast4);
+  for (const [loanKey, loanLast4] of last4s) {
+    const sum = loanSummaryFor(loanLast4, summaries);
+    const tenureMonths = sum?.tenureMonths ?? tenures[loanKey] ?? null;
+    const figures = {
+      type: sum?.type ?? null,
+      bookedOn: sum?.bookedOn ? toDate(sum.bookedOn) : null,
+      amount: sum?.amount ?? null,
+      tenureMonths,
+      ratePct: sum?.ratePct ?? null,
+      principalOutstanding: sum?.principalOutstanding ?? null,
+      remainingMonths: sum?.remainingMonths ?? null,
+    };
+    const keep = Object.fromEntries(Object.entries(figures).filter(([, v]) => v !== null));
+    await db.loan.upsert({
+      where: { ownerEmail_loanKey: { ownerEmail, loanKey } },
+      create: { ownerEmail, loanKey, name: defaultLoanName(loanLast4), loanLast4, cardId, ...figures },
+      update: { ...(loanLast4 ? { loanLast4 } : {}), ...(cardId ? { cardId } : {}), ...keep, updatedAt: new Date() },
+    });
+  }
+}
+
+/** Gives a loan of this user a new name. */
+export async function renameLoan(ownerEmail: string, loanKey: string, name: string): Promise<void> {
+  const clean = cleanText(name, 40);
+  if (!clean) throw new Error("Enter a name for the loan.");
+  await prisma.loan.updateMany({ where: { ownerEmail, loanKey }, data: { name: clean, updatedAt: new Date() } });
 }
 
 // ---- GST added before its instalment was on record ---------------------
@@ -164,6 +215,11 @@ export interface LoanView {
   loanKey: string;
   loanLast4: string | null;
   card: string | null;
+  name: string;
+  type: string | null;
+  tenureMonths: number | null;
+  principalOutstanding: number | null;
+  progress: LoanProgress;
   instalments: {
     id: number;
     instalmentNo: number | null;
@@ -173,30 +229,42 @@ export interface LoanView {
     gst: number | null;
     gstPeriod: string | null;
     period: string;
+    /** Where the statement line of this instalment stands, null when there is none. */
+    status: LineStatus | null;
   }[];
 }
 
-/** Instalments grouped by loan, for the Loans panel. */
+/** Instalments grouped by loan, with each loan's name and progress, for the Loans panel. */
 export async function listLoans(ownerEmail: string): Promise<LoanView[]> {
-  const rows = await prisma.emiInstalment.findMany({
-    where: { ownerEmail },
-    orderBy: [{ loanKey: "asc" }, { date: "asc" }],
-    include: { card: true },
-  });
-  const loans = new Map<string, LoanView>();
-  for (const r of rows) {
-    let loan = loans.get(r.loanKey);
-    if (!loan) {
-      loan = {
-        loanKey: r.loanKey,
-        loanLast4: r.loanLast4,
-        card: r.card ? `${r.card.bank === "hdfc" ? "HDFC Bank" : r.card.bank === "icici" ? "ICICI Bank" : "Card"} •••• ${r.card.last4}` : null,
-        instalments: [],
-      };
-      loans.set(r.loanKey, loan);
-    }
-    loan.loanLast4 ??= r.loanLast4;
-    loan.instalments.push({
+  const [rows, loanRows, emiLines, statements] = await Promise.all([
+    prisma.emiInstalment.findMany({ where: { ownerEmail }, orderBy: [{ loanKey: "asc" }, { date: "asc" }], include: { card: true } }),
+    prisma.loan.findMany({ where: { ownerEmail } }),
+    prisma.statementLine.findMany({
+      where: { ownerEmail, kind: "emi", loanKey: { not: null } },
+      select: { loanKey: true, date: true, credit: true, notMineFor: true, expense: { select: { ownerEmail: true, group: { select: { id: true, name: true } } } } },
+    }),
+    prisma.cardStatement.findMany({ where: { card: { ownerEmail } }, select: { cardId: true, period: true } }),
+  ]);
+  const stored = new Map(loanRows.map((l) => [l.loanKey, l]));
+  const newest = new Map<string, string>();
+  for (const st of statements) if (!newest.has(st.cardId) || st.period > newest.get(st.cardId)!) newest.set(st.cardId, st.period);
+  const statusAt = new Map<string, LineStatus>();
+  for (const l of emiLines) {
+    const e = l.expense;
+    statusAt.set(
+      `${l.loanKey}|${formatDate(l.date)}`,
+      statusOf({ credit: l.credit, notMineFor: l.notMineFor, expense: e ? { id: 0, group: e.ownerEmail ? null : e.group, canEdit: false } : null } as LedgerLine),
+    );
+  }
+
+  const grouped = new Map<string, typeof rows>();
+  for (const r of rows) grouped.set(r.loanKey, [...(grouped.get(r.loanKey) ?? []), r]);
+  const loans: LoanView[] = [];
+  for (const [loanKey, list] of grouped) {
+    const row = stored.get(loanKey);
+    const loanLast4 = row?.loanLast4 ?? list.find((r) => r.loanLast4)?.loanLast4 ?? null;
+    const cardRow = list.find((r) => r.card)?.card ?? null;
+    const instalments = list.map((r) => ({
       id: r.id,
       instalmentNo: r.instalmentNo,
       date: formatDate(r.date),
@@ -205,9 +273,22 @@ export async function listLoans(ownerEmail: string): Promise<LoanView[]> {
       gst: r.gst,
       gstPeriod: r.gstPeriod,
       period: r.period,
+      status: statusAt.get(`${loanKey}|${formatDate(r.date)}`) ?? null,
+    }));
+    const tenureMonths = row?.tenureMonths ?? null;
+    loans.push({
+      loanKey,
+      loanLast4,
+      card: cardRow ? `${cardRow.bank === "hdfc" ? "HDFC Bank" : cardRow.bank === "icici" ? "ICICI Bank" : "Card"} •••• ${cardRow.last4}` : null,
+      name: row?.name ?? defaultLoanName(loanLast4),
+      type: row?.type ?? null,
+      tenureMonths,
+      principalOutstanding: row?.principalOutstanding ?? null,
+      progress: loanProgress(instalments, tenureMonths, cardRow ? newest.get(cardRow.id) ?? null : null),
+      instalments,
     });
   }
-  return [...loans.values()];
+  return loans;
 }
 
 /**
@@ -245,5 +326,6 @@ export async function deleteLoan(ownerEmail: string, loanKey: string): Promise<v
     const ids = (await tx.emiInstalment.findMany({ where: { ownerEmail, loanKey }, select: { id: true } })).map((i) => i.id);
     await returnGstToPending(tx, ownerEmail, ids);
     await tx.emiInstalment.deleteMany({ where: { id: { in: ids } } });
+    await tx.loan.deleteMany({ where: { ownerEmail, loanKey } });
   });
 }

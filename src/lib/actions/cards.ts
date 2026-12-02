@@ -17,7 +17,8 @@ import { prisma } from "@/lib/prisma";
 import { notifyGroup } from "@/lib/notifications";
 import { nameForOthers } from "@/lib/users";
 import { formatINR } from "@/lib/format";
-import { deleteLoan, saveLineage, validateLineage } from "@/lib/loans";
+import { deleteLoan, renameLoan, saveLineage, validateLineage } from "@/lib/loans";
+import { cleanText } from "@/lib/validate";
 import type { LineagePayload } from "@/lib/statements/lineage";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -54,6 +55,17 @@ export async function deleteLoanAction(loanKey: string): Promise<Result> {
   if (typeof loanKey !== "string" || !/^l_[A-Za-z0-9_-]{16,64}$/.test(loanKey)) return { ok: false, error: "Invalid loan." };
   await deleteLoan(email, loanKey);
   // A GST charge traced to the loan is flagged again on its expense.
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function renameLoanAction(loanKey: string, name: string): Promise<Result> {
+  const email = await requireEmail();
+  if (!email) return { ok: false, error: "Not signed in." };
+  if (typeof loanKey !== "string" || !/^l_[A-Za-z0-9_-]{16,64}$/.test(loanKey)) return { ok: false, error: "Invalid loan." };
+  const clean = cleanText(String(name ?? ""), 40);
+  if (!clean) return { ok: false, error: "Enter a name for the loan." };
+  await renameLoan(email, loanKey, clean);
   revalidatePath("/", "layout");
   return { ok: true };
 }
