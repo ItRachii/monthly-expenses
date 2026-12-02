@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { deleteLoanAction, renameLoanAction } from "@/lib/actions/cards";
+import { deleteLoanAction, renameLoanAction, setLoanTenureAction } from "@/lib/actions/cards";
 import type { LoanView } from "@/lib/loans";
-import { statusOf, type LedgerLine } from "@/lib/statements/ledger";
+import { loanBarFraction, sharedStatus, statusOf, type LedgerLine } from "@/lib/statements/ledger";
 import { PencilIcon } from "@/components/Icons";
 import { formatINR, monthLabel, shortDate as dayLabel } from "@/lib/format";
 import { StatusPill } from "./SpendRow";
@@ -195,31 +195,57 @@ function LoanBlock({ loan }: { loan: LoanView }) {
   const last = loan.instalments[loan.instalments.length - 1];
 
   const where = [loan.card, loan.loanLast4 ? `loan ••${loan.loanLast4}` : null, loan.type].filter(Boolean).join(" · ");
-  const when = p.active ? (p.endsOn ? `ends ${monthLabel(p.endsOn)}` : null) : last ? `ended ${monthLabel(last.date.slice(0, 7))}` : null;
-  const progress = [`Instalment ${p.paidCount}${p.tenure !== null ? ` of ${p.tenure}` : ""}`, when, `${formatINR(p.monthly)} a month`]
-    .filter(Boolean)
-    .join(" · ");
+  const fraction = loanBarFraction({ paidCount: p.paidCount, tenure: p.tenure, principalPaid: p.paid.principal, outstanding: loan.principalOutstanding });
+  const went = sharedStatus(loan.instalments.map((i) => i.status));
+  const endedOn = last ? monthLabel(last.date.slice(0, 7)) : null;
+  const step = [`Instalment ${p.paidCount}${p.tenure !== null ? ` of ${p.tenure}` : ""}`, p.endsOn ? `ends ${monthLabel(p.endsOn)}` : null].filter(Boolean).join(" · ");
 
   return (
-    <div className="card space-y-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="card space-y-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <LoanName loan={loan} />
         {where ? <span className="text-sm text-muted">{where}</span> : null}
+        <span className="ml-auto flex flex-wrap gap-2">
+          {pendingGst > 0 ? <span className="pill whitespace-nowrap border-warning/30 bg-warning/10 text-warning">GST pending on {pendingGst}</span> : null}
+          {!p.active && endedOn ? <span className="pill whitespace-nowrap">Ended {endedOn}</span> : null}
+        </span>
       </div>
-      <p className="text-sm">{progress}</p>
-      <p className="text-sm text-muted">
-        Paid {formatINR(p.paid.total)}: principal {formatINR(p.paid.principal)} · interest {formatINR(p.paid.interest)}
-        {p.paid.gst === 0 && pendingGst > 0 ? "" : ` · GST ${formatINR(p.paid.gst)}`}
-      </p>
-      {loan.principalOutstanding !== null || pendingGst > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
-          {loan.principalOutstanding !== null ? <span>Outstanding {formatINR(loan.principalOutstanding)}</span> : null}
-          {pendingGst > 0 ? <span className="pill">GST pending on {pendingGst}</span> : null}
-        </div>
-      ) : null}
+
+      {p.active ? (
+        <>
+          <div className="space-y-2">
+            <ProgressBar fraction={fraction} />
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+              <span className="text-muted">
+                {step}
+                <TenureSetter loan={loan} known={p.tenure !== null} />
+              </span>
+              <span className="font-medium tabular-nums">{formatINR(p.monthly)} a month</span>
+            </div>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+            <Figure label="Paid so far" value={formatINR(p.paid.total)} />
+            <Figure label="Principal" value={formatINR(p.paid.principal)} />
+            <Figure label="Interest and GST" value={formatINR(p.paid.interest + p.paid.gst)} />
+            <Figure label="Outstanding" value={loan.principalOutstanding !== null ? formatINR(loan.principalOutstanding) : null} />
+          </dl>
+        </>
+      ) : (
+        <p className="text-sm text-muted">
+          {p.paidCount}
+          {p.tenure !== null ? ` of ${p.tenure}` : ""} paid · {formatINR(p.paid.total)} in total
+        </p>
+      )}
+
       <details>
-        <summary className="cursor-pointer select-none text-sm">
+        <summary className="cursor-pointer select-none border-t border-ink/10 pt-3 text-sm">
           {loan.instalments.length} instalment{loan.instalments.length === 1 ? "" : "s"}
+          {went ? (
+            <>
+              {" · all added to "}
+              <StatusPill status={went} />
+            </>
+          ) : null}
         </summary>
         <div className="mt-3 space-y-3">
           <div className="overflow-x-auto">
@@ -306,5 +332,100 @@ function LoanBlock({ loan }: { loan: LoanView }) {
         </div>
       </details>
     </div>
+  );
+}
+
+/** How far through a loan is, when there is a length or an outstanding figure to measure against. */
+function ProgressBar({ fraction }: { fraction: number | null }) {
+  if (fraction === null) return null;
+  const pct = Math.round(fraction * 100);
+  return (
+    <div className="h-2 overflow-hidden rounded-full bg-ink/10" role="progressbar" aria-label="Paid off" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+      <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: string | null }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="font-semibold tabular-nums">{value ?? <span className="font-normal text-muted">Not shown</span>}</dd>
+    </div>
+  );
+}
+
+/**
+ * Sets how many monthly instalments a loan has, for statements that do not
+ * print it. Without it the loan has no end date, and no progress bar unless
+ * the statement shows what is outstanding.
+ */
+function TenureSetter({ loan, known }: { loan: LoanView; known: boolean }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [months, setMonths] = useState(loan.tenureMonths !== null ? String(loan.tenureMonths) : "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  if (!open) {
+    return (
+      <>
+        {known ? " · " : <span className="block text-xs">The statement does not show this loan&rsquo;s length. </span>}
+        <button
+          type="button"
+          className="text-xs text-primary-light underline"
+          onClick={() => {
+            setError(null);
+            setOpen(true);
+          }}
+        >
+          {known ? "Change length" : "Set length"}
+        </button>
+      </>
+    );
+  }
+  return (
+    <form
+      className="mt-2 flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const res = await setLoanTenureAction(loan.loanKey, months).catch(() => null);
+          if (!res?.ok) {
+            setError(res?.error ?? "Something went wrong.");
+            return;
+          }
+          setOpen(false);
+          router.refresh();
+        });
+      }}
+    >
+      <label className="text-sm text-ink" htmlFor={`tenure-${loan.loanKey}`}>
+        Number of monthly instalments
+      </label>
+      <input
+        id={`tenure-${loan.loanKey}`}
+        className="input w-20"
+        inputMode="numeric"
+        value={months}
+        onChange={(e) => {
+          if (/^\d{0,3}$/.test(e.target.value)) setMonths(e.target.value);
+          setError(null);
+        }}
+        placeholder="12"
+        autoFocus
+      />
+      <button type="submit" className="btn-primary px-3 py-1.5 text-xs" disabled={pending}>
+        {pending ? "Saving…" : "Save"}
+      </button>
+      <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={pending} onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+      {error ? (
+        <span className="alert-error basis-full" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </form>
   );
 }

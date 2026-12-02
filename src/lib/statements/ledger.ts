@@ -284,3 +284,22 @@ export function validateStatementHeader(h: { bank: string; last4: string; period
   if (h.bank !== "hdfc" && h.bank !== "icici" && h.bank !== "unknown") return "Unknown bank.";
   return null;
 }
+
+/**
+ * How full a loan's progress bar is, 0 to 1: instalments paid out of its
+ * length when that is known, else principal paid out of principal paid
+ * plus what is still outstanding. Null when neither is known.
+ */
+export function loanBarFraction(p: { paidCount: number; tenure: number | null; principalPaid: number; outstanding: number | null }): number | null {
+  if (p.tenure !== null && p.tenure > 0) return Math.min(1, p.paidCount / p.tenure);
+  if (p.outstanding !== null && p.principalPaid + p.outstanding > 0) return Math.min(1, p.principalPaid / (p.principalPaid + p.outstanding));
+  return null;
+}
+
+/** Where every instalment of a loan went, when they all went the same way; null when mixed or unknown. */
+export function sharedStatus(statuses: (LineStatus | null)[]): LineStatus | null {
+  if (statuses.length === 0 || statuses.some((s) => s === null)) return null;
+  const first = statuses[0]!;
+  const key = (s: LineStatus) => (s.kind === "group" ? `group:${s.id}` : s.kind === "notMine" ? `notMine:${s.for}` : s.kind);
+  return statuses.every((s) => key(s!) === key(first)) ? first : null;
+}

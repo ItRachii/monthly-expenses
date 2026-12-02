@@ -145,6 +145,17 @@ export async function renameLoan(ownerEmail: string, loanKey: string, name: stri
   return true;
 }
 
+/**
+ * Sets how many monthly instalments a loan runs for, when its statements do
+ * not print it. A later statement that does print it replaces this. False
+ * for a length outside 1 to 600 months or a loan the user has no record of.
+ */
+export async function setLoanTenure(ownerEmail: string, loanKey: string, months: number, db: Db = prisma): Promise<boolean> {
+  if (!Number.isInteger(months) || months < 1 || months > 600) return false;
+  const updated = await db.loan.updateMany({ where: { ownerEmail, loanKey }, data: { tenureMonths: months, updatedAt: new Date() } });
+  return updated.count > 0;
+}
+
 // ---- GST added before its instalment was on record ---------------------
 // A lone GST line cites the reference of the interest line it taxes. When
 // that line's statement has not been uploaded yet, the user can still add
