@@ -44,7 +44,11 @@ export async function saveIncomeAction(amount: string, fromMonth?: string): Prom
   if (income === null) return { ok: false, error: INCOME_ERROR };
   const from = checkFromMonth(fromMonth);
   if (typeof from !== "string") return { ok: false, error: from.error };
+  const first = (await getIncomeHistory(email)).length === 0;
   await setMonthlyIncome(email, income, from);
+  // As in onboarding: a first income doesn't bring the monthly question
+  // straight after the popup.
+  if (first) await setExtraIncomeAsked(email, previousMonth(monthKey(new Date())));
   revalidatePath("/", "layout");
   return { ok: true };
 }
