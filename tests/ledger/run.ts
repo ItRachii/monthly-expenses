@@ -1,5 +1,5 @@
 // Unit checks for the card spends ledger (no database). Run with `npm run test:ledger`.
-import { canSelect, filterLines, groupByMonth, ledgerTotals, matchLines, rowToLine, statusOf, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
+import { canSelect, cleanNotMineName, filterLines, groupByMonth, ledgerTotals, matchLines, rowToLine, statusOf, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
 import type { StatementRow } from "../../src/lib/statements/types";
 
 let failures = 0;
@@ -92,5 +92,9 @@ check("header: needs four digits", validateStatementHeader({ bank: "hdfc", last4
 check("header: needs a month", validateStatementHeader({ bank: "hdfc", last4: "7043", period: "" }) === "Pick the statement month.");
 check("header: unknown bank", validateStatementHeader({ bank: "sbi", last4: "7043", period: "2026-11" }) === "Unknown bank.");
 check("header: ok", validateStatementHeader({ bank: "icici", last4: "2210", period: "2026-11" }) === null);
+
+check("not mine: trims and collapses", cleanNotMineName("  Dad   and  Mom ") === "Dad and Mom");
+check("not mine: empty is refused", cleanNotMineName("   ") === null);
+check("not mine: 40 at most", cleanNotMineName("x".repeat(60))!.length === 40);
 
 process.exit(failures ? 1 : 0);

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { canonicalCategoriesFor, createExpense } from "@/lib/expenses";
@@ -15,7 +16,8 @@ import type { Bank } from "@/lib/statements/types";
 import { recordPendingGst, saveLineage, validateLineage } from "@/lib/loans";
 import { findImportDuplicates, importKeyFor, type CardRef, type DuplicateView } from "@/lib/statementDuplicates";
 import type { LineagePayload } from "@/lib/statements/lineage";
-import { validateStatementHeader, type LinePayload, type LoanSummaryPayload } from "@/lib/statements/ledger";
+import { cleanNotMineName, validateStatementHeader, type LinePayload, type LoanSummaryPayload } from "@/lib/statements/ledger";
+import { deleteExpenseAction } from "@/lib/actions/expenses";
 import { cleanLines, saveLines } from "@/lib/statementLines";
 
 export interface ImportRow {
@@ -93,6 +95,66 @@ export async function checkStatementDuplicatesAction(input: {
   return { ok: true, duplicates: await findImportDuplicates(email, cardOf(input), rows) };
 }
 const REF_KEY = /^r_[A-Za-z0-9_-]{16,64}$/;
+
+/**
+ * Makes one statement row an expense paid by the importer and split
+ * equally, filed under its statement, with its untraced GST recorded.
+ */
+async function expenseFromRow(
+  tx: Prisma.TransactionClient,
+  email: string,
+  at: { ownerEmail: string | null; groupId: string | null; statementId: number | null; period: string | null },
+  row: { date: string; item: string; amount: number; category: string; importKey: string | null; untracedRefKey: string | null },
+): Promise<number> {
+  const { id } = await createExpense({
+    date: row.date,
+    category: row.category,
+    item: row.item,
+    amount: row.amount,
+    payer: email,
+    split: SPLIT_EQUAL,
+    shares: null,
+    ownerEmail: at.ownerEmail,
+    groupId: at.groupId,
+    statementId: at.statementId,
+    importKey: row.importKey,
+  }, tx);
+  if (row.untracedRefKey) await recordGst(tx, email, id, row, at.period);
+  return id;
+}
+
+async function recordGst(
+  tx: Prisma.TransactionClient,
+  email: string,
+  expenseId: number,
+  row: { date: string; amount: number; untracedRefKey: string | null },
+  period: string | null,
+): Promise<void> {
+  await recordPendingGst(email, {
+    expenseId,
+    refKey: row.untracedRefKey!,
+    amount: row.amount,
+    date: row.date,
+    period: period && /^\d{4}-\d{2}$/.test(period) ? period : row.date.slice(0, 7),
+  }, tx);
+}
+
+/** Tells the group once about the expenses a card statement added. Best-effort. */
+async function notifyAddedFromStatement(groupId: string, email: string, ids: number[]): Promise<void> {
+  if (ids.length === 0) return;
+  try {
+    const who = await nameForOthers(await prisma.appUser.findUnique({ where: { email } }), email);
+    await notifyGroup({
+      groupId,
+      actorEmail: email,
+      type: "expense_added",
+      message: `${who} added ${ids.length} expense${ids.length === 1 ? "" : "s"} from a card statement`,
+      target: { kind: "expenses", ids },
+    });
+  } catch {
+    // Notifications are best-effort.
+  }
+}
 
 /**
  * Adds rows parsed from a card statement as expenses paid by the signed-in
@@ -223,31 +285,11 @@ export async function importStatementAction(input: {
           await tx.gstPending.deleteMany({ where: { expenseId: old.id, resolvedAt: null } });
           id = old.id;
           replacedIn.set(old.groupId, [...(replacedIn.get(old.groupId) ?? []), id]);
+          // A traced charge keeps its name and its resolved GST record.
+          if (rows[i].untracedRefKey && old.gstPending.length === 0) await recordGst(tx, email, id, rows[i], period);
         } else {
-          const created = await createExpense({
-            date: rows[i].date,
-            category: categories[i],
-            item: rows[i].item,
-            amount: rows[i].amount,
-            payer: email,
-            split: SPLIT_EQUAL,
-            shares: null,
-            ownerEmail,
-            groupId,
-            statementId,
-            importKey: rowKeys[i],
-          }, tx);
-          id = created.id;
+          id = await expenseFromRow(tx, email, { ownerEmail, groupId, statementId, period }, { ...rows[i], category: categories[i], importKey: rowKeys[i] });
           createdIds.push(id);
-        }
-        if (rows[i].untracedRefKey && !(old && old.gstPending.length > 0)) {
-          await recordPendingGst(email, {
-            expenseId: id,
-            refKey: rows[i].untracedRefKey!,
-            amount: rows[i].amount,
-            date: rows[i].date,
-            period: period && /^\d{4}-\d{2}$/.test(period) ? period : rows[i].date.slice(0, 7),
-          }, tx);
         }
       }
 
@@ -256,18 +298,10 @@ export async function importStatementAction(input: {
     { maxWait: 10_000, timeout: 120_000 },
   );
 
+  if (groupId) await notifyAddedFromStatement(groupId, email, createdIds);
   try {
     const actor = await prisma.appUser.findUnique({ where: { email } });
     const who = await nameForOthers(actor, email);
-    if (groupId && createdIds.length > 0) {
-      await notifyGroup({
-        groupId,
-        actorEmail: email,
-        type: "expense_added",
-        message: `${who} added ${createdIds.length} expense${createdIds.length === 1 ? "" : "s"} from a card statement`,
-        target: { kind: "expenses", ids: createdIds },
-      });
-    }
     for (const [g, ids] of replacedIn) {
       if (!g) continue;
       await notifyGroup({
@@ -335,5 +369,274 @@ export async function saveStatementAction(input: {
   } catch (e) {
     console.error("saveStatementAction failed", e);
     return { ok: false, error: "Could not save the statement." };
+  }
+}
+
+export type Result = { ok: true } | { ok: false; error: string };
+
+/** Most statement lines one sorting call takes. */
+const MAX_SORT = 200;
+const idsError = `Pick between 1 and ${MAX_SORT} rows.`;
+
+/** A refusal found inside a transaction: it rolls everything back and is shown as is. */
+class Refusal extends Error {}
+
+/** The signed-in importer, or the sentence to show instead. */
+async function importer(): Promise<{ email: string } | { error: string }> {
+  if (!statementsEnabled()) return { error: "Statement import is not enabled." };
+  const session = await auth();
+  const email = session?.user?.email;
+  return email ? { email } : { error: "Not signed in." };
+}
+
+/** Distinct whole ids, 1 to MAX_SORT of them. Null when the list is not that. */
+function cleanIds(ids: unknown): number[] | null {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.some((n) => !Number.isInteger(n))) return null;
+  const out = Array.from(new Set(ids as number[]));
+  return out.length > MAX_SORT ? null : out;
+}
+
+/**
+ * Makes statement lines expenses in Personal or a group, paid by you and
+ * split equally. A line that looks like an expense already on record is
+ * not added unless it is in `force`; it comes back in `needsChoice`.
+ */
+export async function addLinesAction(input: {
+  lineIds: number[];
+  ctx: string;
+  categories: Record<number, string>;
+  force?: number[];
+}): Promise<
+  { ok: true; added: number; needsChoice: { lineId: number; existing: DuplicateView["existing"] }[] } | { ok: false; error: string }
+> {
+  const who = await importer();
+  if ("error" in who) return { ok: false, error: who.error };
+  const { email } = who;
+  const ids = cleanIds(input?.lineIds);
+  if (!ids) return { ok: false, error: idsError };
+  const force = new Set(Array.isArray(input.force) ? input.force.filter((n) => Number.isInteger(n)) : []);
+  const chosen: Record<number, unknown> = input.categories && typeof input.categories === "object" ? input.categories : {};
+
+  try {
+    let ownerEmail: string | null = null;
+    let groupId: string | null = null;
+    if (input.ctx === "personal") {
+      ownerEmail = email;
+    } else {
+      if (typeof input.ctx !== "string" || !input.ctx || !(await isGroupMember(input.ctx, email)))
+        return { ok: false, error: "You are not a member of this group." };
+      groupId = input.ctx;
+    }
+
+    const lines = await prisma.statementLine.findMany({
+      where: { id: { in: ids }, ownerEmail: email },
+      include: { statement: { select: { period: true } }, card: { select: { bank: true, last4: true } } },
+      orderBy: [{ date: "asc" }, { id: "asc" }],
+    });
+    if (lines.length !== ids.length) return { ok: false, error: "One of these rows is not yours." };
+    if (lines.some((l) => l.credit)) return { ok: false, error: "A credit cannot be added as an expense." };
+    if (lines.some((l) => l.expenseId !== null)) return { ok: false, error: "One of these rows is already added." };
+
+    // Expenses on record each line may repeat, card by card. One already
+    // made from another line is that line's spend, not this one's.
+    const byCard = new Map<string, typeof lines>();
+    for (const l of lines) byCard.set(l.cardId, [...(byCard.get(l.cardId) ?? []), l]);
+    const needsChoice: { lineId: number; existing: DuplicateView["existing"] }[] = [];
+    for (const batch of byCard.values()) {
+      const dups = await findImportDuplicates(
+        email,
+        { bank: batch[0].card.bank, last4: batch[0].card.last4 },
+        batch.map((l) => ({ date: l.date.toISOString().slice(0, 10), amount: l.amount, item: l.description, occurrence: 1, key: l.importKey })),
+      );
+      if (dups.length === 0) continue;
+      const taken = new Set(
+        (await prisma.statementLine.findMany({ where: { expenseId: { in: dups.map((d) => d.existing.id) } }, select: { expenseId: true } }))
+          .map((t) => t.expenseId),
+      );
+      // An exact match (an expense made from this very row) needs a choice
+      // too: adding it again would count the spend twice.
+      for (const d of dups) {
+        const l = batch[d.index];
+        if (!taken.has(d.existing.id) && !force.has(l.id)) needsChoice.push({ lineId: l.id, existing: d.existing });
+      }
+    }
+    const held = new Set(needsChoice.map((n) => n.lineId));
+    const toAdd = lines.filter((l) => !held.has(l.id));
+    if (toAdd.length === 0) return { ok: true, added: 0, needsChoice };
+
+    const categories = await canonicalCategoriesFor(
+      groupId ? { kind: "group", groupId } : { kind: "personal", email },
+      toAdd.map((l) => {
+        const c = chosen[l.id];
+        return cleanText(typeof c === "string" ? c : l.category, 50);
+      }),
+    );
+
+    const createdIds = await prisma.$transaction(
+      async (tx) => {
+        const made: number[] = [];
+        for (let i = 0; i < toAdd.length; i++) {
+          const l = toAdd[i];
+          // Hold the line first and clear any Not mine mark. A line another
+          // request added in the meantime matches nothing and is skipped.
+          const { count } = await tx.statementLine.updateMany({
+            where: { id: l.id, ownerEmail: email, credit: false, expenseId: null },
+            data: { notMineFor: null },
+          });
+          if (count === 0) continue;
+          const id = await expenseFromRow(
+            tx,
+            email,
+            { ownerEmail, groupId, statementId: l.statementId, period: l.statement.period },
+            {
+              date: l.date.toISOString().slice(0, 10), item: l.description, amount: l.amount, category: categories[i],
+              importKey: l.importKey, untracedRefKey: l.untracedRefKey,
+            },
+          );
+          await tx.statementLine.update({ where: { id: l.id }, data: { expenseId: id, linked: false } });
+          made.push(id);
+        }
+        return made;
+      },
+      { maxWait: 10_000, timeout: 120_000 },
+    );
+
+    if (groupId) await notifyAddedFromStatement(groupId, email, createdIds);
+    revalidatePath("/", "layout");
+    return { ok: true, added: createdIds.length, needsChoice };
+  } catch (e) {
+    console.error("addLinesAction failed", e);
+    return { ok: false, error: "Could not add these rows." };
+  }
+}
+
+/**
+ * Links a statement line to an expense you typed by hand, so the spend is
+ * not added twice. On the expense only its statement and import key are
+ * set. Nothing else on it changes.
+ */
+export async function linkLineAction(lineId: number, expenseId: number): Promise<Result> {
+  const who = await importer();
+  if ("error" in who) return { ok: false, error: who.error };
+  const { email } = who;
+  if (!Number.isInteger(lineId)) return { ok: false, error: "Row not found." };
+  if (!Number.isInteger(expenseId)) return { ok: false, error: "Expense not found." };
+
+  try {
+    const line = await prisma.statementLine.findFirst({ where: { id: lineId, ownerEmail: email } });
+    if (!line) return { ok: false, error: "Row not found." };
+    if (line.credit) return { ok: false, error: "A credit cannot be linked to an expense." };
+    if (line.expenseId !== null) return { ok: false, error: "This row is already added." };
+
+    const exp = await prisma.expense.findUnique({
+      where: { id: expenseId },
+      select: { ownerEmail: true, groupId: true, statementLine: { select: { id: true } } },
+    });
+    if (!exp) return { ok: false, error: "Expense not found." };
+    // Who may link it is who may edit it: your own Personal expense, or one
+    // in a group you are in.
+    const mayEdit = exp.ownerEmail ? exp.ownerEmail === email : exp.groupId !== null && (await isGroupMember(exp.groupId, email));
+    if (!mayEdit) return { ok: false, error: "You cannot change that expense." };
+    if (exp.statementLine) return { ok: false, error: "That expense is already linked to another row." };
+
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.statementLine.updateMany({
+        where: { id: lineId, ownerEmail: email, credit: false, expenseId: null },
+        data: { expenseId, linked: true, notMineFor: null },
+      });
+      if (count === 0) throw new Refusal("This row is already added.");
+      await tx.expense.update({ where: { id: expenseId }, data: { importKey: line.importKey, statementId: line.statementId } });
+    });
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof Refusal) return { ok: false, error: e.message };
+    // Another request linked the same expense first.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
+      return { ok: false, error: "That expense is already linked to another row." };
+    console.error("linkLineAction failed", e);
+    return { ok: false, error: "Could not link this row." };
+  }
+}
+
+/**
+ * Takes a line back to Not added. A linked line only loses its link. A line
+ * added from the statement loses its expense, deleted the way any expense
+ * is, so the group is told as for a normal delete.
+ */
+export async function takeBackLineAction(lineId: number): Promise<Result> {
+  const who = await importer();
+  if ("error" in who) return { ok: false, error: who.error };
+  const { email } = who;
+  if (!Number.isInteger(lineId)) return { ok: false, error: "Row not found." };
+
+  try {
+    const line = await prisma.statementLine.findFirst({ where: { id: lineId, ownerEmail: email }, select: { expenseId: true, linked: true } });
+    if (!line) return { ok: false, error: "Row not found." };
+    if (line.expenseId === null) return { ok: false, error: "This row is not added." };
+
+    if (line.linked) {
+      const { count } = await prisma.statementLine.updateMany({
+        where: { id: lineId, ownerEmail: email, expenseId: line.expenseId, linked: true },
+        data: { expenseId: null, linked: false },
+      });
+      if (count === 0) return { ok: false, error: "This row changed. Reload and try again." };
+      revalidatePath("/", "layout");
+      return { ok: true };
+    }
+
+    // The delete checks you may still change the expense. The line's link
+    // goes with the expense, so it is Not added again.
+    const res = await deleteExpenseAction(line.expenseId);
+    return res.ok ? { ok: true } : { ok: false, error: res.error ?? "Could not take this row back." };
+  } catch (e) {
+    console.error("takeBackLineAction failed", e);
+    return { ok: false, error: "Could not take this row back." };
+  }
+}
+
+/** Marks lines as someone else's spend. They are never expenses while marked. */
+export async function markNotMineAction(lineIds: number[], name: string): Promise<Result> {
+  const who = await importer();
+  if ("error" in who) return { ok: false, error: who.error };
+  const { email } = who;
+  const ids = cleanIds(lineIds);
+  if (!ids) return { ok: false, error: idsError };
+  const forWhom = cleanNotMineName(typeof name === "string" ? name : "");
+  if (!forWhom) return { ok: false, error: "Enter who these are for." };
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.statementLine.updateMany({
+        where: { id: { in: ids }, ownerEmail: email, credit: false, expenseId: null },
+        data: { notMineFor: forWhom },
+      });
+      // All or none: a row that is not yours, a credit or one already added stops the lot.
+      if (count !== ids.length) throw new Refusal("Only your own rows that are not added can be marked.");
+    });
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof Refusal) return { ok: false, error: e.message };
+    console.error("markNotMineAction failed", e);
+    return { ok: false, error: "Could not mark these rows." };
+  }
+}
+
+/** Clears a Not mine mark, so the line is Not added again. */
+export async function clearNotMineAction(lineId: number): Promise<Result> {
+  const who = await importer();
+  if ("error" in who) return { ok: false, error: who.error };
+  const { email } = who;
+  if (!Number.isInteger(lineId)) return { ok: false, error: "Row not found." };
+
+  try {
+    const { count } = await prisma.statementLine.updateMany({ where: { id: lineId, ownerEmail: email }, data: { notMineFor: null } });
+    if (count === 0) return { ok: false, error: "Row not found." };
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (e) {
+    console.error("clearNotMineAction failed", e);
+    return { ok: false, error: "Could not clear the mark." };
   }
 }

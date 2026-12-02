@@ -55,10 +55,13 @@ export interface DuplicateView {
   };
 }
 
-/** The expenses on record that rows of this batch repeat, one per row at most. */
-export async function findImportDuplicates(email: string, card: CardRef | null, rows: KeyedRow[]): Promise<DuplicateView[]> {
+/**
+ * The expenses on record that rows of this batch repeat, one per row at most.
+ * A row may bring its import key already made (a saved statement line).
+ */
+export async function findImportDuplicates(email: string, card: CardRef | null, rows: (KeyedRow & { key?: string | null })[]): Promise<DuplicateView[]> {
   if (rows.length === 0) return [];
-  const keys = rows.map((r) => importKeyFor(email, card, r));
+  const keys = rows.map((r) => r.key ?? importKeyFor(email, card, r));
   const dates = Array.from(new Set(rows.map((r) => r.date))).map((d) => new Date(`${d}T00:00:00.000Z`));
   const groupIds = (await prisma.groupMember.findMany({ where: { email }, select: { groupId: true } })).map((m) => m.groupId);
   const cardRow = card

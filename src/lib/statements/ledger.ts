@@ -174,6 +174,13 @@ export function matchLines(incoming: IncomingLine[], stored: StoredLine[], state
   return { update, create, remove };
 }
 
+/** Who a Not mine row is for: trimmed, spaces collapsed, 40 at most. Null when empty. */
+export function cleanNotMineName(raw: string): string | null {
+  // Control characters count as spaces.
+  const s = String(raw ?? "").replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim().slice(0, 40).trim();
+  return s ? s : null;
+}
+
 /** A loan's figures as a statement summary gave them. */
 export interface LoanSummaryPayload { last4: string; type: string | null; bookedOn: string | null; amount: number | null; tenureMonths: number | null; ratePct: number | null; principalOutstanding: number | null; remainingMonths: number | null }
 

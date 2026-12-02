@@ -1,9 +1,11 @@
-// Saves every row of a statement as a statement line. No expenses are made.
+// Saves every row of a statement as a statement line, and reads them back
+// for the ledger. No expenses are made here.
 import { Prisma } from "@prisma/client";
+import { prisma } from "./prisma";
 import { cleanText, isValidAmount, isValidDateISO } from "./validate";
 import { importKeyFor } from "./statementDuplicates";
-import { matchLines, type IncomingLine, type LinePayload, type StoredLine } from "./statements/ledger";
-import type { Bank } from "./statements/types";
+import { matchLines, type IncomingLine, type LedgerLine, type LinePayload, type StoredLine } from "./statements/ledger";
+import type { Bank, ForeignInfo, RowKind } from "./statements/types";
 
 export const MAX_LINES = 500;
 const REF_KEY = /^r_[A-Za-z0-9_-]{16,64}$/;
@@ -111,4 +113,63 @@ export async function saveLines(
   if (plan.remove.length > 0) await tx.statementLine.deleteMany({ where: { id: { in: plan.remove } } });
 
   return { created: plan.create.length, updated: plan.update.size, removed: plan.remove.length, alreadyOnFile };
+}
+
+/**
+ * The owner's lines for one calendar year of their own date, or for one
+ * statement, newest first. Keys and the owner stay on the server.
+ */
+export async function listLedger(ownerEmail: string, by: { year: string } | { statementId: number }): Promise<LedgerLine[]> {
+  let where: Prisma.StatementLineWhereInput;
+  if ("year" in by) {
+    if (typeof by.year !== "string" || !/^\d{4}$/.test(by.year)) return [];
+    const y = Number(by.year);
+    where = { ownerEmail, date: { gte: new Date(Date.UTC(y, 0, 1)), lt: new Date(Date.UTC(y + 1, 0, 1)) } };
+  } else {
+    if (!Number.isInteger(by.statementId)) return [];
+    where = { ownerEmail, statementId: by.statementId };
+  }
+
+  const [rows, memberships] = await Promise.all([
+    prisma.statementLine.findMany({
+      where,
+      orderBy: [{ date: "desc" }, { id: "desc" }],
+      include: {
+        statement: { select: { period: true } },
+        expense: { select: { id: true, ownerEmail: true, groupId: true, group: { select: { id: true, name: true } } } },
+      },
+    }),
+    prisma.groupMember.findMany({ where: { email: ownerEmail, group: { active: 1 } }, select: { groupId: true } }),
+  ]);
+  const myGroups = new Set(memberships.map((m) => m.groupId));
+
+  return rows.map((r) => {
+    const e = r.expense;
+    // The same rule as editing or deleting the expense: your own Personal
+    // one, or one in a group you are in now.
+    const canEdit = e ? (e.ownerEmail ? e.ownerEmail === ownerEmail : e.groupId !== null && myGroups.has(e.groupId)) : false;
+    return {
+      id: r.id,
+      statementId: r.statementId,
+      cardId: r.cardId,
+      period: r.statement.period,
+      position: r.position,
+      kind: r.kind as RowKind,
+      date: r.date.toISOString().slice(0, 10),
+      description: r.description,
+      amount: r.amount,
+      credit: r.credit,
+      parts: r.parts as unknown as LedgerLine["parts"],
+      foreign: (r.foreignInfo ?? null) as ForeignInfo | null,
+      instalment: r.instalment,
+      loanKey: r.loanKey,
+      loanLast4: r.loanLast4,
+      instalmentNo: r.instalmentNo,
+      category: r.category,
+      gstPending: r.untracedRefKey !== null,
+      expense: e ? { id: e.id, group: e.ownerEmail ? null : e.group, canEdit } : null,
+      linked: r.linked,
+      notMineFor: r.notMineFor,
+    };
+  });
 }
