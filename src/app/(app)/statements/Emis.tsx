@@ -77,6 +77,7 @@ function LoanName({ loan }: { loan: LoanView }) {
   // Enter saves, then the blur of the disabled input must not save again.
   const inFlight = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   // After a failed save the input is enabled again: put the cursor back in it.
   useEffect(() => {
@@ -151,15 +152,24 @@ function LoanName({ loan }: { loan: LoanView }) {
             cancel();
           }
         }}
-        onBlur={save}
+        onBlur={(e) => {
+          // Moving to Cancel keeps the editor open; Cancel decides what happens.
+          if (e.relatedTarget === cancelRef.current) return;
+          save();
+        }}
       />
       <button
+        ref={cancelRef}
         type="button"
         className="btn-secondary ml-2 px-3 py-1 text-xs"
         disabled={saving}
         // Keep focus in the input so its blur does not save before the click.
         onMouseDown={(e) => e.preventDefault()}
         onClick={cancel}
+        // Leaving Cancel for anywhere but the input abandons the edit.
+        onBlur={(e) => {
+          if (e.relatedTarget !== inputRef.current) cancel();
+        }}
       >
         Cancel
       </button>
