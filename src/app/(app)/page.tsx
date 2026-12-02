@@ -80,10 +80,9 @@ export default async function HomePage() {
             "Nothing spent this month yet"
           )}
         </div>
-        <div className="mt-1 text-sm text-muted">
-          {!incomeSet ? (
-            "Add your monthly income on your profile to track savings"
-          ) : savedPct === null ? null : (
+        {/* Extras alone still give a percent, so it shows without a monthly income too. */}
+        {savedPct === null && !incomeSet ? null : <div className="mt-1 text-sm text-muted">
+          {savedPct === null ? null : (
             savedPct < 0 ? (
               <>
                 Spent <span className="font-medium text-negative">{savedPct <= SAVINGS_FLOOR ? "over 999" : -savedPct}% more</span> than your
@@ -96,7 +95,10 @@ export default async function HomePage() {
               </>
             )
           )}
-        </div>
+        </div>}
+        {!incomeSet ? (
+          <div className="mt-1 text-sm text-muted">Add your monthly income on your profile to track savings</div>
+        ) : null}
       </Link>
 
       {/* Floating Add-expense button, clear of the mobile bottom nav. */}
