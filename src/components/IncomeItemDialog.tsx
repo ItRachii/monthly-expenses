@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { XIcon } from "@/components/Icons";
 import { Modal } from "@/components/Modal";
-import { MonthSelect } from "@/components/MonthSelect";
+import { MonthPicker } from "@/components/MonthPicker";
 import { isMoneyInput } from "@/components/IncomePrompt";
 import { addIncomeItemAction, deleteIncomeItemAction, updateIncomeItemAction } from "@/lib/actions/income";
 import { INCOME_KINDS, INCOME_KIND_LABELS, type IncomeKind } from "@/lib/incomeMath";
@@ -117,9 +117,10 @@ export function IncomeItemDialog({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="label mb-0">Month</span>
-          <MonthSelect months={months} value={month} onChange={setMonth} />
+        <div>
+          <span className="label">Month</span>
+          {/* Opens in place: the popup would clip a calendar laid over it. */}
+          <MonthPicker months={months} value={month} onChange={setMonth} inline />
         </div>
 
         <div>

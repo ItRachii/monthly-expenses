@@ -7,7 +7,8 @@ import { deleteIncomeItemAction, saveIncomeAction } from "@/lib/actions/income";
 import { ChevronRightIcon, EyeIcon, EyeOffIcon, PencilIcon } from "@/components/Icons";
 import { AddIncomeButton, isMoneyInput } from "@/components/IncomePrompt";
 import { IncomeItemDialog } from "@/components/IncomeItemDialog";
-import { MonthSelect, monthLabel } from "@/components/MonthSelect";
+import { monthLabel } from "@/components/MonthSelect";
+import { MonthPicker } from "@/components/MonthPicker";
 import { formatINR } from "@/lib/format";
 import {
   INCOME_KINDS,
@@ -179,7 +180,7 @@ export function IncomeSection({
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="text-muted">Apply from</span>
-                  <MonthSelect months={months} value={changeFrom} onChange={setChangeFrom} />
+                  <MonthPicker months={months} value={changeFrom} onChange={setChangeFrom} label="Apply from" />
                 </div>
                 <p className="text-xs text-muted">Replaces any later changes, including amounts set for single months.</p>
                 <div className="flex gap-2">
@@ -227,7 +228,7 @@ export function IncomeSection({
               >
                 <ChevronRightIcon className="h-5 w-5 rotate-180" />
               </button>
-              <span className="min-w-[7rem] text-center font-medium">{monthLabel(month)}</span>
+              <MonthPicker months={months} value={month} onChange={setMonth} label="Month shown" variant="text" align="center" />
               <button
                 type="button"
                 className="icon-btn"

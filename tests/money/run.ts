@@ -1,6 +1,7 @@
 // Unit checks for split and savings math (no database). Run with
 // `npm run test:money`.
 import { computeNets, paidFor, parseShares, payersOf, shareFor, simplifyDebts } from "../../src/lib/settlementMath";
+import { monthGrid, pickerYears } from "../../src/lib/monthGrid";
 import {
   INCOME_KINDS,
   INCOME_KIND_LABELS,
@@ -152,6 +153,15 @@ check(
   "pin zero: earlier month keeps extras alone",
   totalForMonth([{ month: "2026-08", amount: 0 }, { month: "2026-09", amount: 70000 }], [gift], "2026-05") === 5000,
 );
+
+// Calendar month picker: a year's twelve months, only the allowed ones pickable.
+const allowed = incomeMonthOptions("2026-02", 3); // 2026-02 back to 2025-11
+check("picker: years oldest first", same(pickerYears(allowed), [2025, 2026]));
+const g25 = monthGrid(2025, allowed);
+check("picker: twelve months", g25.length === 12 && g25[0].month === "2025-01" && g25[11].month === "2025-12" && g25[10].label === "Nov");
+check("picker: only allowed months", same(g25.filter((c) => c.enabled).map((c) => c.month), ["2025-11", "2025-12"]));
+check("picker: future month not pickable", monthGrid(2026, allowed).find((c) => c.month === "2026-03")?.enabled === false);
+check("picker: no months", same(pickerYears([]), []));
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);
