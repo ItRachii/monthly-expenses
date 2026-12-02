@@ -125,12 +125,16 @@ model AppUser {
    * "later" (remind on next sign-in), "skipped", or null (existing user not
    * asked yet). Ignored once an income is set.
    */
-  incomePrompt   String?   @map("income_prompt")
+  incomePrompt     String?   @map("income_prompt")
   /**
    * When "later" or "skipped" was chosen.
    */
-  incomePromptAt DateTime? @map("income_prompt_at")
-  lastSignInAt   DateTime? @map("last_sign_in_at")
+  incomePromptAt   DateTime? @map("income_prompt_at")
+  /**
+   * Last month (YYYY-MM) the "anything extra?" question was answered for.
+   */
+  extraIncomeAsked String?   @map("extra_income_asked")
+  lastSignInAt     DateTime? @map("last_sign_in_at")
 
   @@map("app_users")
 }
@@ -255,6 +259,27 @@ model UserIncome {
 
   @@id([userEmail, effectiveMonth])
   @@map("user_incomes")
+}
+
+// Income that came in during one month: that month's regular amount, or an
+// extra (bonus, interest, gift, returns, other). The database also has a
+// partial unique index allowing one "regular" row per user and month; it is
+// not declared here because Prisma cannot express a partial index.
+model IncomeItem {
+  id        Int      @id @default(autoincrement())
+  userEmail String   @map("user_email")
+  /**
+   * YYYY-MM the income came in.
+   */
+  month     String
+  kind      String
+  amount    Float
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([userEmail, month])
+  @@map("income_entries")
 }
 
 // Records one-time data migrations run by the app (see src/lib/piiMigration.ts).
