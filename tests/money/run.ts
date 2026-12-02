@@ -1,7 +1,7 @@
 // Unit checks for split and savings math (no database). Run with
 // `npm run test:money`.
 import { computeNets, paidFor, parseShares, payersOf, shareFor, simplifyDebts } from "../../src/lib/settlementMath";
-import { monthGrid, pickerYears } from "../../src/lib/monthGrid";
+import { ALL_MONTHS, monthGrid, monthsThrough, pickerLabel, pickerYearOf, pickerYears } from "../../src/lib/monthGrid";
 import {
   INCOME_KINDS,
   INCOME_KIND_LABELS,
@@ -162,6 +162,13 @@ check("picker: twelve months", g25.length === 12 && g25[0].month === "2025-01" &
 check("picker: only allowed months", same(g25.filter((c) => c.enabled).map((c) => c.month), ["2025-11", "2025-12"]));
 check("picker: future month not pickable", monthGrid(2026, allowed).find((c) => c.month === "2026-03")?.enabled === false);
 check("picker: no months", same(pickerYears([]), []));
+check("picker: extra years join the range", same(pickerYears(allowed, ["2023", "2026"]), [2023, 2025, 2026]));
+check("picker label: a month", pickerLabel("2026-11", {}) === "Nov 2026");
+check("picker label: all months", pickerLabel(ALL_MONTHS, { allLabel: "All months" }) === "All months");
+check("picker label: a whole year", pickerLabel("2026", {}) === "All of 2026");
+check("picker label: nothing picked", pickerLabel("", { placeholder: "Pick a month" }) === "Pick a month");
+check("picker year: of a month, of a year, else the latest", pickerYearOf("2025-03", [2025, 2026]) === 2025 && pickerYearOf("2024", [2025]) === 2024 && pickerYearOf(ALL_MONTHS, [2025, 2026]) === 2026);
+check("months through: whole years up to this month", same(monthsThrough(["2025", "2026"], "2026-02"), ["2026-02", "2026-01", ...Array.from({ length: 12 }, (_, i) => `2025-${String(12 - i).padStart(2, "0")}`)]));
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

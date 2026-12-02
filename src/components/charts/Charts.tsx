@@ -14,8 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatINR } from "@/lib/format";
-import { monthLabel } from "@/components/MonthSelect";
+import { formatINR, monthLabel } from "@/lib/format";
 import { TrendingDownIcon, TrendingUpIcon } from "@/components/Icons";
 import { DRAW_MS, useCountUp, useReducedMotion } from "./motion";
 

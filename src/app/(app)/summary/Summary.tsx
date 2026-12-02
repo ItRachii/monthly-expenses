@@ -6,7 +6,8 @@ import { ChevronDownIcon, XIcon } from "@/components/Icons";
 import type { ReactNode } from "react";
 import type { ExpenseDTO } from "@/lib/expenses";
 import { SPLIT_CUSTOM, SPLIT_EQUAL } from "@/lib/constants";
-import { MonthSelect, monthLabel } from "@/components/MonthSelect";
+import { MonthPicker } from "@/components/MonthPicker";
+import { monthLabel } from "@/lib/format";
 import {
   ActiveFilters,
   DateRangeHeader,
@@ -141,7 +142,8 @@ export function Summary({
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="section-title">Overview</h2>
-        <MonthSelect
+        <MonthPicker
+          align="end"
           months={months}
           value={selectedMonth}
           onChange={(m) => {

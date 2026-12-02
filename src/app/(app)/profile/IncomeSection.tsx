@@ -7,9 +7,8 @@ import { deleteIncomeItemAction, saveIncomeAction } from "@/lib/actions/income";
 import { ChevronRightIcon, EyeIcon, EyeOffIcon, PencilIcon } from "@/components/Icons";
 import { AddIncomeButton, isMoneyInput } from "@/components/IncomePrompt";
 import { IncomeItemDialog } from "@/components/IncomeItemDialog";
-import { monthLabel } from "@/components/MonthSelect";
 import { MonthPicker } from "@/components/MonthPicker";
-import { formatINR } from "@/lib/format";
+import { formatINR, monthLabel } from "@/lib/format";
 import {
   INCOME_KINDS,
   INCOME_KIND_LABELS,
