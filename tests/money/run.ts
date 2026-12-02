@@ -11,6 +11,7 @@ import {
   incomeMonthOptions,
   incomePromptFor,
   monthFinance,
+  pinZeroBefore,
   previousMonth,
   regularForMonth,
   SAVINGS_FLOOR,
@@ -140,6 +141,17 @@ check("savings floor: tiny income", savingsPercent(840, 30000) === -999 && SAVIN
 check("savings floor: exactly at floor", savingsPercent(1000, 10990) === -999);
 check("savings floor: just above", savingsPercent(1000, 10980) === -998);
 check("savings floor: ordinary unchanged", savingsPercent(50000, 25000) === 50);
+
+// A first regular income must not change months that only had extras.
+const gift = it(5, "2026-05", "gift", 5000);
+check("pin zero: earlier entry", pinZeroBefore([], [gift], "2026-09") === "2026-08");
+check("pin zero: entry only in from month", pinZeroBefore([], [it(6, "2026-09", "bonus", 1000)], "2026-09") === null);
+check("pin zero: no entries", pinZeroBefore([], [], "2026-09") === null);
+check("pin zero: history exists", pinZeroBefore(h2, [gift], "2026-09") === null);
+check(
+  "pin zero: earlier month keeps extras alone",
+  totalForMonth([{ month: "2026-08", amount: 0 }, { month: "2026-09", amount: 70000 }], [gift], "2026-05") === 5000,
+);
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

@@ -170,6 +170,17 @@ export function previousMonth(month: string): string {
 }
 
 /**
+ * Where to pin a zero repeating income when the first one is set, or null.
+ * A first income covers every earlier month, so a user who already had
+ * entries before `fromMonth` would see those months change; a zero at the
+ * month before keeps them as they were. Without earlier entries, nothing.
+ */
+export function pinZeroBefore(history: IncomeEntry[], items: IncomeItem[], fromMonth: string): string | null {
+  if (history.length > 0 || !items.some((i) => i.month < fromMonth)) return null;
+  return previousMonth(fromMonth);
+}
+
+/**
  * The month to ask "any other income?" about, or null. Asked once per month,
  * about the month just ended, and only when no other income prompt is showing.
  */

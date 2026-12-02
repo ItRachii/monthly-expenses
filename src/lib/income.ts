@@ -9,6 +9,7 @@ import {
   INCOME_KINDS,
   incomeForMonth,
   incomeMonthOptions,
+  pinZeroBefore,
   type IncomeEntry,
   type IncomeItem,
   type IncomeKind,
@@ -59,6 +60,12 @@ export async function setMonthlyIncome(
     const before = incomeMonthOptions(fromMonth, 1)[1];
     const baseline = incomeForMonth(history, before);
     if (baseline !== null && baseline !== amount) writes.push(upsert(before, baseline));
+  }
+  // A first income would also cover months that so far had only dated
+  // entries; a zero just before it keeps those months as they were.
+  if (history.length === 0) {
+    const zeroAt = pinZeroBefore(history, await getIncomeItems(email), fromMonth);
+    if (zeroAt !== null) writes.push(upsert(zeroAt, 0));
   }
   await prisma.$transaction([
     prisma.userIncome.deleteMany({ where: { userEmail: email, effectiveMonth: { gt: fromMonth } } }),
