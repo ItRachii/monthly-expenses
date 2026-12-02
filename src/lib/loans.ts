@@ -124,11 +124,25 @@ export async function upsertLoans(
   }
 }
 
-/** Gives a loan of this user a new name. */
-export async function renameLoan(ownerEmail: string, loanKey: string, name: string): Promise<void> {
+/**
+ * Gives a loan of this user a new name. The name is only for reading:
+ * nothing matches loans by it, and imports never change it. A loan known
+ * only from its instalments (imported before loans had a record) gets its
+ * record now. False when the user has no such loan.
+ */
+export async function renameLoan(ownerEmail: string, loanKey: string, name: string, db: Db = prisma): Promise<boolean> {
   const clean = cleanText(name, 40);
   if (!clean) throw new Error("Enter a name for the loan.");
-  await prisma.loan.updateMany({ where: { ownerEmail, loanKey }, data: { name: clean, updatedAt: new Date() } });
+  const updated = await db.loan.updateMany({ where: { ownerEmail, loanKey }, data: { name: clean, updatedAt: new Date() } });
+  if (updated.count > 0) return true;
+  const known = await db.emiInstalment.findFirst({
+    where: { ownerEmail, loanKey },
+    orderBy: { date: "desc" },
+    select: { loanLast4: true, cardId: true },
+  });
+  if (!known) return false;
+  await db.loan.create({ data: { ownerEmail, loanKey, name: clean, loanLast4: known.loanLast4, cardId: known.cardId } });
+  return true;
 }
 
 // ---- GST added before its instalment was on record ---------------------
