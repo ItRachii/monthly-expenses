@@ -16,20 +16,29 @@
    an element can pin its own subtree (the login hero stays dark). */
 :root,
 [data-theme="dark"] {
-  --c-background: 14 17 23;
-  --c-surface: 28 31 38;
-  --c-primary: 76 114 176;
-  --c-primary-light: 143 176 230;
-  --c-accent: 221 132 82;
-  --c-ink: 250 250 250;
-  --c-muted: 139 157 184;
-  --c-positive: 52 211 153;
-  --c-negative: 248 113 113;
-  --c-warning: 253 230 138;
+  /* Midnight: a deeper, calmer shade of Dark blue for the page, and a
+     softened White lilac for text, so long reading does not strain.
+     Status colours are toned down to match. Every text token is 4.5:1 or
+     more on both page and card (scripts/check-contrast.mjs). */
+  --c-background: 14 16 36;
+  --c-surface: 23 26 52;
+  --c-primary: 98 92 214;
+  --c-primary-light: 176 172 240;
+  --c-accent: 222 150 110;
+  --c-ink: 226 227 236;
+  --c-muted: 150 154 184;
+  --c-positive: 96 200 156;
+  --c-negative: 236 136 136;
+  --c-warning: 230 204 130;
+  /* The brand gradient: indigo into violet, so it stands off the dark
+     page. White text is 4.5:1 or more at both ends. */
+  --c-g-from: 62 60 180;
+  --c-g-to: 108 74 200;
+  --gradient-brand: linear-gradient(135deg, rgb(var(--c-g-from)), rgb(var(--c-g-to)));
   /* Chart categories (Charts.tsx): the Tide / Shell / Midnight / Sunset /
      Mist palette, plus Clay and Sea stepped from it. Tonal by design, so
      categories part mostly by lightness. Dark mode lifts each family so it
-     reads on the #1C1F26 card. Checked with validate_palette.js per theme. */
+     reads on the #171A34 card. Checked with validate_palette.js per theme. */
   --cat-1: #688d99;
   --cat-2: #cea98b;
   --cat-3: #5d7185;
@@ -41,16 +50,21 @@
   color-scheme: dark;
 }
 [data-theme="light"] {
-  --c-background: 243 245 248;
+  /* Brand: White lilac #F8F8F9 is the page, Dark blue #111439 the text. */
+  --c-background: 248 248 249;
   --c-surface: 255 255 255;
-  --c-primary: 76 114 176;
-  --c-primary-light: 44 82 145;
-  --c-accent: 196 98 45;
-  --c-ink: 17 24 39;
-  --c-muted: 82 96 118;
+  --c-primary: 67 56 202;
+  --c-primary-light: 55 48 163;
+  --c-accent: 176 80 30;
+  --c-ink: 17 20 57;
+  --c-muted: 86 90 122;
   --c-positive: 4 120 87;
   --c-negative: 185 28 28;
   --c-warning: 146 64 14;
+  /* The brand gradient: Dark blue into indigo violet. */
+  --c-g-from: 17 20 57;
+  --c-g-to: 88 70 224;
+  --gradient-brand: linear-gradient(135deg, rgb(var(--c-g-from)), rgb(var(--c-g-to)));
   --cat-1: #395159;
   --cat-2: #cba688;
   --cat-3: #23303d;
@@ -132,8 +146,9 @@
   .btn {
     @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
   }
+  /* The main action wears the brand gradient (--gradient-brand). */
   .btn-primary {
-    @apply btn bg-primary text-white hover:bg-primary/90;
+    @apply btn bg-primary bg-brand text-white hover:brightness-110;
   }
   .btn-secondary {
     @apply btn border border-ink/15 bg-ink/5 text-ink hover:bg-ink/10;

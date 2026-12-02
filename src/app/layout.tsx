@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0E1117",
+  themeColor: "#0E1024",
   // Let content extend into the safe-area zones; the app layout pads for them.
   viewportFit: "cover",
   // Android: the keyboard shrinks the layout, as on iOS, so a bottom sheet

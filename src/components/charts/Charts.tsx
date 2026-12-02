@@ -27,7 +27,7 @@ import { DRAW_MS, useCountUp, useReducedMotion } from "./motion";
 // "Other". The hues are the brand's tonal palette (Tide, Shell, Midnight,
 // Sunset, Mist, plus Clay and Sea), themed in globals.css (--cat-1 to
 // --cat-7). Each theme's set passes validate_palette.js against its card
-// surface (#FFFFFF light, #1C1F26 dark) on CVD and normal-vision separation
+// surface (#FFFFFF light, #171A34 dark) on CVD and normal-vision separation
 // of neighbours. Being muted on purpose, it is below the chroma floor and
 // outside the lightness band, and some slots are under 3:1, so stacked
 // segments keep a hairline divider and every chart has a legend and a tooltip.
