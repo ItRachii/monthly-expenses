@@ -10,24 +10,25 @@ import {
 import { SETTLE_EPS } from "@/lib/settlementMath";
 import { formatINR, monthKey, monthLabel } from "@/lib/format";
 import { AddExpenseButton } from "@/components/AddExpense";
-import { getGroupSharesByMonth, getIncomeHistory } from "@/lib/income";
-import { incomeForMonth, monthFinance, savingsPercent } from "@/lib/incomeMath";
+import { getGroupSharesByMonth, getIncomeHistory, getIncomeItems } from "@/lib/income";
+import { SAVINGS_FLOOR, monthFinance, savingsPercent, totalForMonth } from "@/lib/incomeMath";
 
 // Splitwise-style dashboard: overall position, one card per group with
 // per-member balances, a Personal card, and the Add-expense FAB.
 export default async function HomePage() {
   const user = await requireUser();
   const thisMonth = monthKey(new Date());
-  const [pending, balances, personal, incomeHistory, groupShares] = await Promise.all([
+  const [pending, balances, personal, incomeHistory, incomeItems, groupShares] = await Promise.all([
     getPendingInvitesForUser(user.email),
     getGroupBalancesForUser(user.email),
     getPersonalMonthSpend(user.email),
     getIncomeHistory(user.email),
+    getIncomeItems(user.email),
     getGroupSharesByMonth(user.email, thisMonth),
   ]);
   const { overall, groups } = balances;
   const month = monthFinance(
-    incomeForMonth(incomeHistory, thisMonth),
+    totalForMonth(incomeHistory, incomeItems, thisMonth),
     personal.total,
     groupShares[thisMonth] ?? 0,
   );
@@ -79,13 +80,12 @@ export default async function HomePage() {
             "Nothing spent this month yet"
           )}
         </div>
-        <div className="mt-1 text-sm text-muted">
-          {!incomeSet ? (
-            "Add your monthly income on your profile to track savings"
-          ) : savedPct === null ? null : (
+        {/* Extras alone still give a percent, so it shows without a monthly income too. */}
+        {savedPct === null && !incomeSet ? null : <div className="mt-1 text-sm text-muted">
+          {savedPct === null ? null : (
             savedPct < 0 ? (
               <>
-                Spent <span className="font-medium text-negative">{-savedPct}% more</span> than your
+                Spent <span className="font-medium text-negative">{savedPct <= SAVINGS_FLOOR ? "over 999" : -savedPct}% more</span> than your
                 income this month{month.groups > 0 ? <>, including {formatINR(month.groups)} in groups</> : null}
               </>
             ) : (
@@ -95,7 +95,10 @@ export default async function HomePage() {
               </>
             )
           )}
-        </div>
+        </div>}
+        {!incomeSet ? (
+          <div className="mt-1 text-sm text-muted">Add your monthly income on your profile to track savings</div>
+        ) : null}
       </Link>
 
       {/* Floating Add-expense button, clear of the mobile bottom nav. */}

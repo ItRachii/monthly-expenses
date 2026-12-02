@@ -3,6 +3,7 @@
 import { formatINR } from "@/lib/format";
 import { AddIncomeButton } from "@/components/IncomePrompt";
 import { round2 } from "@/lib/settlementMath";
+import { SAVINGS_FLOOR } from "@/lib/incomeMath";
 
 /**
  * Savings for the Personal screen. The income itself is not here: it stays
@@ -50,7 +51,7 @@ export function FinanceCard({ f, incomeSet }: { f: MonthView; incomeSet: boolean
             <span className="text-muted">-</span>
           ) : (
             <span className={negative ? "text-negative" : "text-positive"}>
-              {Math.abs(f.savingsPct)}%
+              {f.savingsPct <= SAVINGS_FLOOR ? "over 999" : Math.abs(f.savingsPct)}%
               <span className="ml-1 text-xs font-normal text-muted">of income</span>
             </span>
           )}

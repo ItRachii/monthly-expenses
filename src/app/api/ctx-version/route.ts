@@ -54,7 +54,10 @@ export async function GET(req: Request) {
   const income = personal
     ? await prisma.userIncome.aggregate({ where: { userEmail: email }, _max: { updatedAt: true } })
     : null;
-  const incomeVersion = income?._max.updatedAt?.getTime() ?? 0;
+  const entries = personal
+    ? await prisma.incomeItem.aggregate({ where: { userEmail: email }, _max: { updatedAt: true }, _count: true })
+    : null;
+  const incomeVersion = `${income?._max.updatedAt?.getTime() ?? 0}.${entries?._max.updatedAt?.getTime() ?? 0}.${entries?._count ?? 0}`;
 
   return NextResponse.json(
     { version: `${changes}:${st._count}:${st._max.id ?? 0}:${incomeVersion}` },

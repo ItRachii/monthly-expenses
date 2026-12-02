@@ -10,7 +10,7 @@ import { getOutstandingAllMonths, linesForUser } from "@/lib/balances";
 import { SPLIT_CUSTOM, SPLIT_EQUAL, mergeCategories } from "@/lib/constants";
 import { getUserGroups, touchGroupVisit } from "@/lib/groups";
 import { buildGroupView, type GroupView } from "@/lib/groupView";
-import { getGroupSharesByMonth, getIncomeHistory } from "@/lib/income";
+import { getGroupSharesByMonth, getIncomeHistory, getIncomeItems } from "@/lib/income";
 import { monthKey } from "@/lib/format";
 import { statementsEnabled } from "@/lib/features";
 import { openNotification } from "@/lib/notifications";
@@ -54,7 +54,7 @@ export default async function SpacePage({
     getUsedCategories(r.context),
     // Personal only: income and your share of group spending, for savings.
     r.isPersonal
-      ? Promise.all([getIncomeHistory(user.email), getGroupSharesByMonth(user.email)])
+      ? Promise.all([getIncomeHistory(user.email), getIncomeItems(user.email), getGroupSharesByMonth(user.email)])
       : Promise.resolve(null),
     // Feeds the sidebar's recent groups.
     r.isPersonal ? Promise.resolve() : touchGroupVisit(user.email, r.ctxValue),
@@ -63,14 +63,14 @@ export default async function SpacePage({
   // was saved each month as a percent of it.
   let finance: FinanceData | null = null;
   if (incomeData) {
-    const [incomeHistory, groupShares] = incomeData;
+    const [incomeHistory, incomeItems, groupShares] = incomeData;
     const currentMonth = monthKey(new Date());
     const months = [...new Set([...rowsRaw.map((x) => x.date.slice(0, 7)), ...Object.keys(groupShares), currentMonth])];
     finance = {
       groupShares,
       currentMonth,
       incomeSet: incomeHistory.length > 0,
-      savingsPct: savingsByMonth(incomeHistory, rowsRaw, groupShares, months),
+      savingsPct: savingsByMonth(incomeHistory, incomeItems, rowsRaw, groupShares, months),
     };
   }
   const rows = maskExpenses(rowsRaw, r.wire);

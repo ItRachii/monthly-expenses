@@ -5,7 +5,8 @@ import { PushToggle } from "@/components/AppBadge";
 import { vapidPublicKey } from "@/lib/push";
 import { ProfileForm } from "./ProfileForm";
 import { ownEmail } from "@/lib/users";
-import { getIncomeHistory } from "@/lib/income";
+import { IncomeSection } from "./IncomeSection";
+import { getIncomeHistory, getIncomeItems } from "@/lib/income";
 import { monthKey } from "@/lib/format";
 
 export default async function ProfilePage() {
@@ -20,9 +21,11 @@ export default async function ProfilePage() {
   }
 
   const currentMonth = monthKey(new Date());
-  // Only whether an income exists: the amount stays on the server until
-  // the user presses the eye button.
-  const hasIncome = (await getIncomeHistory(user.email)).length > 0;
+  // Only whether income exists: amounts stay on the server until the user
+  // presses the eye button.
+  const [history, items] = await Promise.all([getIncomeHistory(user.email), getIncomeItems(user.email)]);
+  const hasRegular = history.length > 0;
+  const canReveal = hasRegular || items.length > 0;
 
   return (
     <div className="space-y-4">
@@ -31,10 +34,10 @@ export default async function ProfilePage() {
         email={ownEmail(user.appUser) ?? "Sign in again to show your email"}
         firstName={user.appUser.firstName}
         lastName={user.appUser.lastName}
-        hasIncome={hasIncome}
-        currentMonth={currentMonth}
         image={user.image}
       />
+
+      <IncomeSection hasRegular={hasRegular} canReveal={canReveal} currentMonth={currentMonth} />
 
       <section className="card flex flex-wrap items-center justify-between gap-4">
         <div>
