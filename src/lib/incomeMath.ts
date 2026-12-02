@@ -30,13 +30,17 @@ export function incomeForMonth(history: IncomeEntry[], month: string): number | 
  * 85% of income left over, -12 means 12% more spent than earned. Null
  * without a positive income. Shown instead of the income itself, which only
  * the profile page reveals; the whole number keeps the income from being
- * worked back out exactly from the amount spent.
+ * worked back out exactly from the amount spent. Floored at SAVINGS_FLOOR,
+ * since a large overspend on a small income would pin the income down.
  */
 export function savingsPercent(income: number | null, spent: number): number | null {
   if (income === null || !(income > 0)) return null;
-  const pct = Math.round(((income - spent) / income) * 100);
+  const pct = Math.max(SAVINGS_FLOOR, Math.round(((income - spent) / income) * 100));
   return pct === 0 ? 0 : pct;
 }
+
+/** Lowest savings percent shown; at the floor the text says "over 999%". */
+export const SAVINGS_FLOOR = -999;
 
 /** Savings percent per month, for the months given; months without income are left out. */
 export function savingsByMonth(

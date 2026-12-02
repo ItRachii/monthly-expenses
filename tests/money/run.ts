@@ -13,7 +13,9 @@ import {
   monthFinance,
   previousMonth,
   regularForMonth,
+  SAVINGS_FLOOR,
   savingsByMonth,
+  savingsPercent,
   totalForMonth,
   type IncomeItem,
   type IncomeKind,
@@ -132,6 +134,12 @@ const shares = { "2026-06": 5000 };
 check("savings: no entries, as today", same(savingsByMonth(h2, [], spentRows, shares, ["2026-06", "2026-07"]), { "2026-06": 50, "2026-07": 100 }));
 check("savings: with entries", same(savingsByMonth(h2, items, spentRows, shares, ["2026-06", "2026-07"]), { "2026-06": 55, "2026-07": 100 }));
 check("savings: extras only", same(savingsByMonth([], [it(1, "2026-06", "gift", 5000)], spentRows, shares, ["2026-06", "2026-07"]), { "2026-06": -400 }));
+
+// Overspending is floored so a small income can't be worked back out.
+check("savings floor: tiny income", savingsPercent(840, 30000) === -999 && SAVINGS_FLOOR === -999);
+check("savings floor: exactly at floor", savingsPercent(1000, 10990) === -999);
+check("savings floor: just above", savingsPercent(1000, 10980) === -998);
+check("savings floor: ordinary unchanged", savingsPercent(50000, 25000) === 50);
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

@@ -11,7 +11,7 @@ import { SETTLE_EPS } from "@/lib/settlementMath";
 import { formatINR, monthKey, monthLabel } from "@/lib/format";
 import { AddExpenseButton } from "@/components/AddExpense";
 import { getGroupSharesByMonth, getIncomeHistory, getIncomeItems } from "@/lib/income";
-import { monthFinance, savingsPercent, totalForMonth } from "@/lib/incomeMath";
+import { SAVINGS_FLOOR, monthFinance, savingsPercent, totalForMonth } from "@/lib/incomeMath";
 
 // Splitwise-style dashboard: overall position, one card per group with
 // per-member balances, a Personal card, and the Add-expense FAB.
@@ -86,7 +86,7 @@ export default async function HomePage() {
           ) : savedPct === null ? null : (
             savedPct < 0 ? (
               <>
-                Spent <span className="font-medium text-negative">{-savedPct}% more</span> than your
+                Spent <span className="font-medium text-negative">{savedPct <= SAVINGS_FLOOR ? "over 999" : -savedPct}% more</span> than your
                 income this month{month.groups > 0 ? <>, including {formatINR(month.groups)} in groups</> : null}
               </>
             ) : (
