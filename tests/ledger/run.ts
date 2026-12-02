@@ -1,5 +1,5 @@
 // Unit checks for the card spends ledger (no database). Run with `npm run test:ledger`.
-import { canSelect, cleanNotMineName, loanBarFraction, sharedStatus, countStatementLines, filterLines, groupByMonth, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statementCountsText, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
+import { canSelect, cleanNotMineName, loanBarFraction, sharedStatus, countStatementLines, filterLines, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statementCountsText, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
 import type { StatementRow } from "../../src/lib/statements/types";
 
 let failures = 0;
@@ -51,12 +51,10 @@ check("totals", same(t, { charged: 6639, personal: 640, groups: 4200, notMine: 1
 // A row files under its own date, not the statement period.
 const dec = line({ date: "2026-12-28", period: "2027-01" }), jan = line({ date: "2027-01-03", period: "2027-01" });
 check("filter: month is the row date", same(filterLines([dec, jan], { ...ALL, month: "12" }).map((l) => l.date), ["2026-12-28"]));
-check("group by month", same(groupByMonth([dec, jan]).map((g) => g.month), ["2027-01", "2026-12"]));
 check("filter: status group", filterLines([line({}), line({ expense: { id: 2, group: { id: "g", name: "G" }, canEdit: true } }), line({ expense: { id: 3, group: { id: "h", name: "H" }, canEdit: true } })], { ...ALL, status: { groupId: "g" } }).length === 1);
 check("filter: search is case-blind on description", filterLines([line({ description: "SWIGGY Bangalore" })], { ...ALL, search: "swig" }).length === 1);
 
 // Extra checks.
-check("group by month: charged skips credits", groupByMonth([line({ amount: 50 }), line({ amount: 70.1 }), line({ amount: 999, credit: true })])[0].charged === 120.1);
 check("filter: card and kind", filterLines([line({ cardId: "c2" }), line({ kind: "emi" })], { ...ALL, cardId: "c1", kind: "domestic" }).length === 0 && filterLines([line({ cardId: "c2" }), line({})], { ...ALL, cardId: "c1" }).length === 1);
 check("filter: personal, notMine, notAdded", filterLines([line({ expense: { id: 1, group: null, canEdit: true } }), line({ notMineFor: "Dad" }), line({}), line({ credit: true })], { ...ALL, status: "personal" }).length === 1
   && filterLines([line({ notMineFor: "Dad" }), line({})], { ...ALL, status: "notMine" }).length === 1

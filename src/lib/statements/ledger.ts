@@ -105,24 +105,6 @@ export function filterLines(lines: LedgerLine[], f: LedgerFilter): LedgerLine[] 
   });
 }
 
-/** Lines grouped by the month of their own date, newest month first. */
-export function groupByMonth(lines: LedgerLine[]): { month: string; lines: LedgerLine[]; charged: number }[] {
-  const by = new Map<string, LedgerLine[]>();
-  for (const l of lines) {
-    const m = l.date.slice(0, 7);
-    const list = by.get(m);
-    if (list) list.push(l);
-    else by.set(m, [l]);
-  }
-  return [...by.entries()]
-    .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0))
-    .map(([month, ls]) => ({
-      month,
-      lines: ls,
-      charged: round2(ls.reduce((s, l) => s + (l.credit ? 0 : l.amount), 0)),
-    }));
-}
-
 export interface IncomingLine { index: number; date: string; amount: number; key: string; credit: boolean }
 export interface StoredLine {
   id: number; date: string; amount: number; importKey: string | null;

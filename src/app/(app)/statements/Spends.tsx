@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   canSelect,
   filterLines,
-  groupByMonth,
   ledgerTotals,
   statusOf,
   type LedgerFilter,
@@ -17,7 +16,7 @@ import { addLinesAction, clearNotMineAction, linkLineAction, markNotMineAction, 
 import { getAddSetupAction } from "@/lib/actions/expenses";
 import { Modal } from "@/components/Modal";
 import { CreditCardIcon, SearchIcon, XIcon } from "@/components/Icons";
-import { formatINR, monthKey, monthLabel } from "@/lib/format";
+import { formatINR, monthKey } from "@/lib/format";
 import { MonthPicker } from "@/components/MonthPicker";
 import { monthsThrough } from "@/lib/monthGrid";
 import { DuplicatesDialog, NewCategoryDialog, type DuplicateItem } from "./parts";
@@ -138,9 +137,6 @@ export function Spends({
     () => [...new Set(lines.map((l) => l.notMineFor).filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b)),
     [lines],
   );
-  const sections =
-    statement !== null || filter.month !== null ? [{ month: null as string | null, lines: filtered, charged: null as number | null }] : groupByMonth(filtered);
-
   const set = (patch: Partial<LedgerFilter>) => setFilter((f) => ({ ...f, ...patch }));
   const categoryOf = (l: LedgerLine) => cats[l.id] ?? l.category;
 
@@ -399,16 +395,9 @@ export function Spends({
             />
             Select all{tickable.length > 0 ? ` ${tickable.length} not added` : ""}
           </label>
-          {sections.map((s) => (
-            <section key={s.month ?? "all"} className="space-y-1">
-              {s.month ? (
-                <div className="flex items-baseline justify-between gap-3 px-1">
-                  <h2 className="section-title text-base">{monthLabel(s.month)}</h2>
-                  <span className="text-sm text-muted tabular-nums">Charged {formatINR(s.charged ?? 0)}</span>
-                </div>
-              ) : null}
-              <ul className="card divide-y divide-ink/[0.06] p-0">
-                {s.lines.map((l) => (
+          {/* One list, newest first: each row shows its own date, so months need no headings. */}
+          <ul className="card divide-y divide-ink/[0.06] p-0">
+                {filtered.map((l) => (
                   <SpendRow
                     key={l.id}
                     line={l}
@@ -434,9 +423,7 @@ export function Spends({
                     onClearMark={() => run(() => clearNotMineAction(l.id))}
                   />
                 ))}
-              </ul>
-            </section>
-          ))}
+          </ul>
         </div>
       )}
 
