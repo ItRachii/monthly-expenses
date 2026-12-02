@@ -1,5 +1,5 @@
 // Unit checks for the card spends ledger (no database). Run with `npm run test:ledger`.
-import { canSelect, filterLines, groupByMonth, ledgerTotals, rowToLine, statusOf, type LedgerFilter, type LedgerLine } from "../../src/lib/statements/ledger";
+import { canSelect, filterLines, groupByMonth, ledgerTotals, matchLines, rowToLine, statusOf, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
 import type { StatementRow } from "../../src/lib/statements/types";
 
 let failures = 0;
@@ -61,5 +61,31 @@ check("filter: card and kind", filterLines([line({ cardId: "c2" }), line({ kind:
 check("filter: personal, notMine, notAdded", filterLines([line({ expense: { id: 1, group: null, canEdit: true } }), line({ notMineFor: "Dad" }), line({}), line({ credit: true })], { ...ALL, status: "personal" }).length === 1
   && filterLines([line({ notMineFor: "Dad" }), line({})], { ...ALL, status: "notMine" }).length === 1
   && filterLines([line({ notMineFor: "Dad" }), line({}), line({ credit: true })], { ...ALL, status: "notAdded" }).length === 1);
+
+// Matching incoming rows to lines on file.
+const inc = (index: number, date: string, amount: number, key: string) => ({ index, date, amount, key });
+const st = (id: number, date: string, amount: number, importKey: string | null, o: Partial<StoredLine> = {}): StoredLine => ({ id, date, amount, importKey, statementId: 7, hasExpense: false, notMine: false, ...o });
+
+let m = matchLines([inc(0, "2026-11-03", 200, "K1")], [st(10, "2026-11-03", 200, "K1")], 7);
+check("match: same file again, by key", same([...m.update], [[0, 10]]) && m.create.length === 0 && m.remove.length === 0);
+
+// PDF then CSV. Keys differ, day and amount agree.
+m = matchLines([inc(0, "2026-11-03", 200, "CSV1")], [st(10, "2026-11-03", 200, "PDF1", { hasExpense: true })], 7);
+check("match: other file type keeps the line and its expense", same([...m.update], [[0, 10]]) && m.create.length === 0);
+
+// Two identical coffees stay two lines.
+m = matchLines([inc(0, "2026-11-03", 200, "A1"), inc(1, "2026-11-03", 200, "A2")], [st(10, "2026-11-03", 200, "A1"), st(11, "2026-11-03", 200, "A2")], 7);
+check("match: twins keep apart", same([...m.update], [[0, 10], [1, 11]]));
+m = matchLines([inc(0, "2026-11-03", 200, "B1"), inc(1, "2026-11-03", 200, "B2")], [st(10, "2026-11-03", 200, "A1")], 7);
+check("match: second twin is new", same([...m.update], [[0, 10]]) && same(m.create, [1]));
+
+m = matchLines([inc(0, "2026-11-03", 200, "K1")], [st(10, "2026-11-03", 200, null)], 7);
+check("match: legacy line without a key", same([...m.update], [[0, 10]]));
+
+m = matchLines([], [st(10, "2026-11-01", 50, "K1"), st(11, "2026-11-02", 60, "K2", { hasExpense: true }), st(12, "2026-11-02", 70, "K3", { notMine: true }), st(13, "2026-10-02", 80, "K4", { statementId: 6 })], 7);
+check("match: only this statement's unsorted leftovers go", same(m.remove, [10]));
+
+m = matchLines([inc(0, "2026-11-03", 200.004, "X")], [st(10, "2026-11-03", 200, null)], 7);
+check("match: amounts compare in paise", m.update.get(0) === 10);
 
 process.exit(failures ? 1 : 0);
