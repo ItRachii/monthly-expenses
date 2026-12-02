@@ -9,6 +9,8 @@ export const MAX_LINES = 500;
 const REF_KEY = /^r_[A-Za-z0-9_-]{16,64}$/;
 const LOAN_KEY = /^l_[A-Za-z0-9_-]{16,64}$/;
 const KINDS = ["domestic", "international", "emi"];
+const MAX_PARTS = 12;
+const MAX_POSITION = 10000;
 const PART_KINDS = ["base", "principal", "interest", "markup", "gst", "fee"];
 
 const fin = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -27,7 +29,7 @@ export function cleanLines(input: LinePayload[]): CleanLine[] | string {
     if (!isValidDateISO(l.date)) return `Invalid date on "${description}".`;
     if (!isValidAmount(l.amount)) return `Invalid amount on "${description}".`;
     if (!KINDS.includes(l.kind)) return `Unknown row type on "${description}".`;
-    if (!Array.isArray(l.parts)) return `Malformed parts on "${description}".`;
+    if (!Array.isArray(l.parts) || l.parts.length > MAX_PARTS) return `Malformed parts on "${description}".`;
     const parts: CleanLine["parts"] = [];
     for (const p of l.parts) {
       if (!PART_KINDS.includes(p?.kind) || !fin(p.amount)) return `Malformed parts on "${description}".`;
@@ -48,7 +50,8 @@ export function cleanLines(input: LinePayload[]): CleanLine[] | string {
       return `Invalid instalment number on "${description}".`;
     const occurrence = l.occurrence ?? 1;
     if (!Number.isInteger(occurrence) || occurrence < 1 || occurrence > MAX_LINES) return `Invalid row position on "${description}".`;
-    const position = Number.isInteger(l.position) && l.position >= 0 ? l.position : out.length;
+    const position = l.position ?? out.length;
+    if (!Number.isInteger(position) || position < 0 || position > MAX_POSITION) return `Invalid row order on "${description}".`;
     out.push({
       position, kind: l.kind, date: l.date, description, amount: l.amount, credit: l.credit === true, parts,
       foreign: f ? { currency: cleanText(f.currency, 8), amount: f.amount, rate: f.rate, effectiveRate: f.effectiveRate } : null,
@@ -97,7 +100,9 @@ export async function saveLines(
   let alreadyOnFile = 0;
   for (const [index, id] of plan.update) {
     // Statement, expense, link and not-mine are left as they are.
-    await tx.statementLine.update({ where: { id }, data: data(clean[index], index) });
+    // A row with no foreign amount keeps the one already stored.
+    const d = data(clean[index], index);
+    await tx.statementLine.update({ where: { id }, data: clean[index].foreign ? d : { ...d, foreignInfo: undefined } });
     if (statementOf.get(id) !== at.statementId) alreadyOnFile++;
   }
   for (const index of plan.create) {

@@ -16,7 +16,7 @@ import { recordPendingGst, saveLineage, validateLineage } from "@/lib/loans";
 import { findImportDuplicates, importKeyFor, type CardRef, type DuplicateView } from "@/lib/statementDuplicates";
 import type { LineagePayload } from "@/lib/statements/lineage";
 import { validateStatementHeader, type LinePayload, type LoanSummaryPayload } from "@/lib/statements/ledger";
-import { saveLines } from "@/lib/statementLines";
+import { cleanLines, saveLines } from "@/lib/statementLines";
 
 export interface ImportRow {
   date: string;
@@ -308,6 +308,9 @@ export async function saveStatementAction(input: {
   const header = input.summary && !validateSaveInput(input.summary) ? input.summary : input.card;
   const bad = validateStatementHeader({ bank: String(header?.bank), last4: String(header?.last4), period: String(header?.period) });
   if (bad) return { ok: false, error: bad };
+  if (!Array.isArray(input.lines) || input.lines.length === 0) return { ok: false, error: "This file has no rows to save." };
+  const lines = cleanLines(input.lines);
+  if (typeof lines === "string") return { ok: false, error: lines };
 
   try {
     const result = await prisma.$transaction(
@@ -321,7 +324,7 @@ export async function saveStatementAction(input: {
                 product: typeof input.card.product === "string" ? input.card.product : null,
                 period: input.card.period,
               }, tx);
-        const counts = await saveLines(tx, email, { cardId: filed.cardId, statementId: filed.statementId, bank: header.bank, last4: header.last4 }, input.lines);
+        const counts = await saveLines(tx, email, { cardId: filed.cardId, statementId: filed.statementId, bank: header.bank, last4: header.last4 }, lines);
         if (input.lineage && !validateLineage(input.lineage)) await saveLineage(email, filed.cardId, input.lineage, tx);
         return { statementId: filed.statementId, ...counts };
       },
@@ -330,8 +333,7 @@ export async function saveStatementAction(input: {
     revalidatePath("/", "layout");
     return { ok: true, ...result };
   } catch (e) {
-    // A bad row is reported as it is; anything else stays generic.
-    const known = e instanceof Error && /^(A row|Invalid|Malformed|Unknown row|At most|Nothing)/.test(e.message);
-    return { ok: false, error: known ? (e as Error).message : "Could not save the statement." };
+    console.error("saveStatementAction failed", e);
+    return { ok: false, error: "Could not save the statement." };
   }
 }
