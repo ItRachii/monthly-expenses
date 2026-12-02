@@ -7,6 +7,7 @@ import webpush from "web-push";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ece = require("http_ece") as { decrypt: (buf: Buffer, opts: Record<string, unknown>) => Buffer };
 import { buildPushPayload, parseSubscription } from "../../src/lib/pushPayload";
+import { notificationHref, parseTarget } from "../../src/lib/notificationTargets";
 
 let failures = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -47,6 +48,18 @@ check("aes128gcm encoding", details.headers["Content-Encoding"] === "aes128gcm")
 check("vapid signed", /^vapid t=.+, k=/.test(String(details.headers.Authorization)));
 const plain = ece.decrypt(details.body as Buffer, { version: "aes128gcm", privateKey: device, authSecret });
 check("device decrypts the payload", JSON.stringify(JSON.parse(plain.toString("utf8"))) === JSON.stringify(p), plain.toString("utf8"));
+
+// Card due reminders: no group, their own title and tag, open the Overview.
+const due = buildPushPayload({ groupId: null, groupName: "Card statements", message: "HDFC ••7043: ₹52,300 due on 2 Dec", url: "/statements?tab=overview&card=c1", unread: 1, tag: "card-due-5" });
+check("card due: title", due.title === "Card statements", due.title);
+check("card due: tag", due.tag === "card-due-5", due.tag);
+const groupPush = buildPushPayload({ groupId: "g1", groupName: "Goa", message: "x", url: "/g/g1", unread: 0 });
+check("group push: unchanged", groupPush.title === "Goa" && groupPush.tag === "group-g1");
+check("card due: link", notificationHref({ id: 9, groupId: null, target: { kind: "card", cardId: "c1", statementId: 5 } }) === "/statements?tab=overview&card=c1");
+check("card due: target read back", JSON.stringify(parseTarget({ kind: "card", cardId: "c1", statementId: 5 })) === JSON.stringify({ kind: "card", cardId: "c1", statementId: 5 }));
+check("card due: bad target refused", parseTarget({ kind: "card", cardId: "", statementId: 5 }) === null && parseTarget({ kind: "card", cardId: "c1", statementId: 1.5 }) === null);
+check("no group, no target: list", notificationHref({ id: 9, groupId: null, target: null }) === "/notifications");
+check("group link: unchanged", notificationHref({ id: 9, groupId: "g1", target: { kind: "settlement", id: 3 } }) === "/g/g1?tab=balances&n=9");
 
 console.log(failures ? `\n${failures} failing` : "\nall passing");
 process.exit(failures ? 1 : 0);

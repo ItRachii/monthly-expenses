@@ -10,7 +10,7 @@ export interface PushPayload {
   url: string;
   /** The recipient's unread count, for the home-screen icon badge. */
   badge: number;
-  /** Notifications from the same group replace each other instead of piling up. */
+  /** Notifications from the same group (or about the same bill) replace each other instead of piling up. */
   tag: string;
 }
 
@@ -18,14 +18,14 @@ export interface PushPayload {
 // item name should not make the push fail.
 const MAX_BODY = 240;
 
-export function buildPushPayload(p: { groupId: string; groupName: string; message: string; url: string; unread: number }): PushPayload {
+export function buildPushPayload(p: { groupId: string | null; groupName: string; message: string; url: string; unread: number; tag?: string }): PushPayload {
   const body = p.message.length > MAX_BODY ? `${p.message.slice(0, MAX_BODY - 1)}…` : p.message;
   return {
     title: p.groupName || "Ledger",
     body,
     url: p.url.startsWith("/") ? p.url : "/notifications",
     badge: Math.max(0, Math.floor(p.unread)),
-    tag: `group-${p.groupId}`,
+    tag: p.tag ?? (p.groupId ? `group-${p.groupId}` : "card-statements"),
   };
 }
 
