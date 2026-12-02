@@ -214,7 +214,8 @@ export async function addLinesAction(input: {
     if (lines.some((l) => l.expenseId !== null)) return { ok: false, error: "One of these rows is already added." };
 
     // Expenses on record each line may repeat, card by card. One already
-    // made from another line is that line's spend, not this one's.
+    // made from or linked to a line is that line's spend, so it is left out
+    // before rows are paired with expenses.
     const byCard = new Map<string, typeof lines>();
     for (const l of lines) byCard.set(l.cardId, [...(byCard.get(l.cardId) ?? []), l]);
     const needsChoice: Choice[] = [];
@@ -223,17 +224,12 @@ export async function addLinesAction(input: {
         email,
         { bank: batch[0].card.bank, last4: batch[0].card.last4 },
         batch.map((l) => ({ date: l.date.toISOString().slice(0, 10), amount: l.amount, item: l.description, occurrence: 1, key: l.importKey })),
-      );
-      if (dups.length === 0) continue;
-      const taken = new Set(
-        (await prisma.statementLine.findMany({ where: { expenseId: { in: dups.map((d) => d.existing.id) } }, select: { expenseId: true } }))
-          .map((t) => t.expenseId),
+        { withoutLine: true },
       );
       // An exact match is an expense made from this very row: it can only
       // be linked, so `force` never adds it.
       for (const d of dups) {
         const l = batch[d.index];
-        if (taken.has(d.existing.id)) continue;
         if (d.how === "exact" || !force.has(l.id)) needsChoice.push({ lineId: l.id, how: d.how, existing: d.existing });
       }
     }
@@ -265,6 +261,8 @@ export async function addLinesAction(input: {
           if (count === 0) continue;
           // Checked again while the line is held: an expense made from this
           // very row since the check above is never doubled, forced or not.
+          // Only expenses with no statement line count: this line is held
+          // with no expense, so one with a line belongs to another row.
           if (l.importKey) {
             const twin = await tx.expense.findFirst({
               where: {
