@@ -1,0 +1,124 @@
+// Pure logic for the card spends ledger: line shape, status, totals and
+// filters. No database, no server-only or browser-only imports.
+import { round2 } from "../format";
+import type { ForeignInfo, PartKind, RowKind, StatementRow } from "./types";
+
+/** What the browser sends for one statement row. No references or keys in parts. */
+export interface LinePayload {
+  position: number; kind: RowKind; date: string; description: string;
+  amount: number; credit: boolean;
+  parts: { kind: PartKind; label: string; amount: number }[];
+  foreign: ForeignInfo | null; instalment: string | null;
+  loanKey: string | null; loanLast4: string | null; instalmentNo: number | null;
+  category: string; occurrence: number; untracedRefKey: string | null;
+}
+
+/** A stored line as the ledger shows it. */
+export interface LedgerLine extends Omit<LinePayload, "occurrence" | "untracedRefKey"> {
+  id: number; statementId: number; cardId: string; period: string;
+  gstPending: boolean;
+  expense: { id: number; group: { id: string; name: string } | null; canEdit: boolean } | null;
+  linked: boolean; notMineFor: string | null;
+}
+
+export type LineStatus =
+  | { kind: "credit" } | { kind: "personal" } | { kind: "group"; id: string; name: string }
+  | { kind: "notMine"; for: string } | { kind: "notAdded" };
+
+export interface LedgerTotals { charged: number; personal: number; groups: number; notMine: number; notAdded: number }
+
+export interface LedgerFilter {
+  cardId: string | null; month: string | null; // "MM" or null
+  status: "all" | "personal" | "notMine" | "notAdded" | { groupId: string };
+  kind: RowKind | "all"; search: string;
+}
+
+export function rowToLine(row: StatementRow, position: number, occurrence: number): LinePayload {
+  return {
+    position,
+    kind: row.kind,
+    date: row.date,
+    description: row.description,
+    amount: row.total,
+    credit: row.credit,
+    // Reference tokens and keys stay behind.
+    parts: row.parts.map((x) => ({ kind: x.kind, label: x.label, amount: x.amount })),
+    foreign: row.foreign,
+    instalment: row.installment,
+    loanKey: row.loan?.key ?? null,
+    loanLast4: row.loan?.last4 ?? null,
+    instalmentNo: row.loan?.instalmentNo ?? null,
+    category: row.category,
+    occurrence,
+    untracedRefKey: row.untraced ? row.taxRefKey : null,
+  };
+}
+
+/** A credit is never anything else. An expense that was deleted is Not added again. */
+export function statusOf(line: LedgerLine): LineStatus {
+  if (line.credit) return { kind: "credit" };
+  if (line.expense) {
+    return line.expense.group
+      ? { kind: "group", id: line.expense.group.id, name: line.expense.group.name }
+      : { kind: "personal" };
+  }
+  if (line.notMineFor !== null) return { kind: "notMine", for: line.notMineFor };
+  return { kind: "notAdded" };
+}
+
+export function canSelect(line: LedgerLine): boolean {
+  return statusOf(line).kind === "notAdded";
+}
+
+/** Credits are in no total. Not added and Not mine never count as Personal or Groups. */
+export function ledgerTotals(lines: LedgerLine[]): LedgerTotals {
+  const t: LedgerTotals = { charged: 0, personal: 0, groups: 0, notMine: 0, notAdded: 0 };
+  for (const l of lines) {
+    const s = statusOf(l);
+    if (s.kind === "credit") continue;
+    t.charged += l.amount;
+    if (s.kind === "personal") t.personal += l.amount;
+    else if (s.kind === "group") t.groups += l.amount;
+    else if (s.kind === "notMine") t.notMine += l.amount;
+    else t.notAdded += l.amount;
+  }
+  return {
+    charged: round2(t.charged), personal: round2(t.personal), groups: round2(t.groups),
+    notMine: round2(t.notMine), notAdded: round2(t.notAdded),
+  };
+}
+
+export function filterLines(lines: LedgerLine[], f: LedgerFilter): LedgerLine[] {
+  const q = f.search.trim().toLowerCase();
+  return lines.filter((l) => {
+    if (f.cardId !== null && l.cardId !== f.cardId) return false;
+    // A row files under its own date, not the statement period.
+    if (f.month !== null && l.date.slice(5, 7) !== f.month) return false;
+    if (f.kind !== "all" && l.kind !== f.kind) return false;
+    if (q && !l.description.toLowerCase().includes(q)) return false;
+    if (f.status === "all") return true;
+    const s = statusOf(l);
+    if (f.status === "personal") return s.kind === "personal";
+    if (f.status === "notMine") return s.kind === "notMine";
+    if (f.status === "notAdded") return s.kind === "notAdded";
+    return s.kind === "group" && s.id === f.status.groupId;
+  });
+}
+
+/** Lines grouped by the month of their own date, newest month first. */
+export function groupByMonth(lines: LedgerLine[]): { month: string; lines: LedgerLine[]; charged: number }[] {
+  const by = new Map<string, LedgerLine[]>();
+  for (const l of lines) {
+    const m = l.date.slice(0, 7);
+    const list = by.get(m);
+    if (list) list.push(l);
+    else by.set(m, [l]);
+  }
+  return [...by.entries()]
+    .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0))
+    .map(([month, ls]) => ({
+      month,
+      lines: ls,
+      charged: round2(ls.reduce((s, l) => s + (l.credit ? 0 : l.amount), 0)),
+    }));
+}
