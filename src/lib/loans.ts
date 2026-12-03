@@ -3,9 +3,9 @@
 
 import { createHmac } from "crypto";
 import { inTransaction, prisma, type Db } from "./prisma";
-import { formatDate, formatINR, monthLabel, shortDate } from "./format";
+import { formatDate, formatINR, monthLabel, round2, shortDate } from "./format";
 import { cleanText } from "./validate";
-import { loanProgress, loanSummaryFor, statusOf, type LedgerLine, type LineStatus, type LoanProgress, type LoanSummaryPayload } from "./statements/ledger";
+import { feesByLoan, loanProgress, loanStartDate, loanSummaryFor, statusOf, type FeeCharge, type LedgerLine, type LineStatus, type LoanProgress, type LoanSummaryPayload } from "./statements/ledger";
 import { piiSecret } from "./piiCrypto";
 import { gstLineageName, type KnownInstalment, type LineagePayload } from "./statements/lineage";
 
@@ -257,11 +257,24 @@ export interface LoanView {
     /** Where the statement line of this instalment stands, null when there is none. */
     status: LineStatus | null;
   }[];
+  /** Processing fees charged when the loan was booked, with the GST on each (see feesByLoan). */
+  fees: { id: number; date: string; fee: number; gst: number; status: LineStatus }[];
 }
 
-/** Instalments grouped by loan, with each loan's name and progress, for the Loans panel. */
+/** Instalments grouped by loan, with each loan's name, progress and processing fees, for the EMIs tab. */
 export async function listLoans(ownerEmail: string): Promise<LoanView[]> {
-  const [rows, loanRows, emiLines, statements] = await Promise.all([
+  return (await listLoansWithFees(ownerEmail)).loans;
+}
+
+/** The fee label the statement reader gives a loan's processing fee. */
+const EMI_FEE_LABEL = "EMI processing fee";
+
+/**
+ * Loans as listLoans gives them, and the ids of processing fee lines no loan
+ * could be matched to, for the EMIs tab to show apart.
+ */
+export async function listLoansWithFees(ownerEmail: string): Promise<{ loans: LoanView[]; looseFeeLineIds: number[] }> {
+  const [rows, loanRows, emiLines, statements, feeLines] = await Promise.all([
     prisma.emiInstalment.findMany({ where: { ownerEmail }, orderBy: [{ loanKey: "asc" }, { date: "asc" }], include: { card: true } }),
     prisma.loan.findMany({ where: { ownerEmail } }),
     prisma.statementLine.findMany({
@@ -269,6 +282,11 @@ export async function listLoans(ownerEmail: string): Promise<LoanView[]> {
       select: { loanKey: true, date: true, credit: true, notMineFor: true, expense: { select: { ownerEmail: true, group: { select: { id: true, name: true } } } } },
     }),
     prisma.cardStatement.findMany({ where: { card: { ownerEmail } }, select: { cardId: true, period: true } }),
+    // A processing fee prints no loan number: it is a line of its own.
+    prisma.statementLine.findMany({
+      where: { ownerEmail, credit: false, parts: { array_contains: [{ kind: "fee", label: EMI_FEE_LABEL }] } },
+      select: { id: true, cardId: true, date: true, parts: true, credit: true, notMineFor: true, expense: { select: { ownerEmail: true, group: { select: { id: true, name: true } } } } },
+    }),
   ]);
   const stored = new Map(loanRows.map((l) => [l.loanKey, l]));
   const newest = new Map<string, string>();
@@ -282,8 +300,22 @@ export async function listLoans(ownerEmail: string): Promise<LoanView[]> {
     );
   }
 
+  const statusOfLine = (l: { credit: boolean; notMineFor: string | null; expense: { ownerEmail: string | null; group: { id: string; name: string } | null } | null }) =>
+    statusOf({ credit: l.credit, notMineFor: l.notMineFor, expense: l.expense ? { id: 0, group: l.expense.ownerEmail ? null : l.expense.group, canEdit: false } : null } as LedgerLine);
+  const partsSum = (parts: unknown, kind: string) =>
+    round2((Array.isArray(parts) ? (parts as { kind?: string; amount?: number }[]) : []).filter((x) => x.kind === kind).reduce((s, x) => s + (typeof x.amount === "number" ? x.amount : 0), 0));
+  const fees: FeeCharge[] = feeLines.map((l) => ({ id: l.id, cardId: l.cardId, date: formatDate(l.date), fee: partsSum(l.parts, "fee"), gst: partsSum(l.parts, "gst") }));
+  const feeStatus = new Map(feeLines.map((l) => [l.id, statusOfLine(l)]));
+
   const grouped = new Map<string, typeof rows>();
   for (const r of rows) grouped.set(r.loanKey, [...(grouped.get(r.loanKey) ?? []), r]);
+  const starts = [...grouped].map(([loanKey, list]) => ({
+    loanKey,
+    cardId: list.find((r) => r.cardId)?.cardId ?? null,
+    start: loanStartDate(formatDate(list[0].date), list[0].instalmentNo),
+  }));
+  const { byLoan, loose } = feesByLoan(fees, starts);
+
   const loans: LoanView[] = [];
   for (const [loanKey, list] of grouped) {
     const row = stored.get(loanKey);
@@ -311,9 +343,10 @@ export async function listLoans(ownerEmail: string): Promise<LoanView[]> {
       principalOutstanding: row?.principalOutstanding ?? null,
       progress: loanProgress(instalments, tenureMonths, cardRow ? newest.get(cardRow.id) ?? null : null),
       instalments,
+      fees: (byLoan.get(loanKey) ?? []).map((f) => ({ id: f.id, date: f.date, fee: f.fee, gst: f.gst, status: feeStatus.get(f.id) ?? { kind: "notAdded" } })),
     });
   }
-  return loans;
+  return { loans, looseFeeLineIds: loose.map((f) => f.id) };
 }
 
 /**

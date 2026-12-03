@@ -6,7 +6,7 @@ import { deleteLoanAction, renameLoanAction, setLoanTenureAction } from "@/lib/a
 import type { LoanView } from "@/lib/loans";
 import { loanBarFraction, sharedStatus, statusOf, type LedgerLine } from "@/lib/statements/ledger";
 import { PencilIcon } from "@/components/Icons";
-import { formatINR, monthLabel, shortDate as dayLabel } from "@/lib/format";
+import { formatINR, monthLabel, round2, shortDate as dayLabel } from "@/lib/format";
 import { StatusPill } from "./SpendRow";
 
 /** The EMIs tab: one block per loan, active first, ended ones collapsed. */
@@ -196,7 +196,10 @@ function LoanBlock({ loan }: { loan: LoanView }) {
 
   const where = [loan.card, loan.loanLast4 ? `loan ••${loan.loanLast4}` : null, loan.type].filter(Boolean).join(" · ");
   const fraction = loanBarFraction({ paidCount: p.paidCount, tenure: p.tenure, principalPaid: p.paid.principal, outstanding: loan.principalOutstanding });
-  const went = sharedStatus(loan.instalments.map((i) => i.status));
+  const went = sharedStatus([...loan.instalments.map((i) => i.status), ...loan.fees.map((f) => f.status)]);
+  const feeTotal = round2(loan.fees.reduce((s, f) => s + f.fee, 0));
+  const feeGst = round2(loan.fees.reduce((s, f) => s + f.gst, 0));
+  const paidAll = round2(p.paid.total + feeTotal + feeGst);
   const endedOn = last ? monthLabel(last.date.slice(0, 7)) : null;
   const step = [`Instalment ${p.paidCount}${p.tenure !== null ? ` of ${p.tenure}` : ""}`, p.endsOn ? `ends ${monthLabel(p.endsOn)}` : null].filter(Boolean).join(" · ");
 
@@ -223,23 +226,26 @@ function LoanBlock({ loan }: { loan: LoanView }) {
               <span className="font-medium tabular-nums">{formatINR(p.monthly)} a month</span>
             </div>
           </div>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
-            <Figure label="Paid so far" value={formatINR(p.paid.total)} />
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
+            <Figure label="Paid so far" value={formatINR(paidAll)} />
             <Figure label="Principal" value={formatINR(p.paid.principal)} />
-            <Figure label="Interest and GST" value={formatINR(p.paid.interest + p.paid.gst)} />
+            <Figure label="Interest" value={formatINR(p.paid.interest)} />
+            <Figure label="GST" value={formatINR(round2(p.paid.gst + feeGst))} />
+            <Figure label="Processing fee" value={loan.fees.length > 0 ? formatINR(feeTotal) : null} empty="None found" />
             <Figure label="Outstanding" value={loan.principalOutstanding !== null ? formatINR(loan.principalOutstanding) : null} />
           </dl>
         </>
       ) : (
         <p className="text-sm text-muted">
           {p.paidCount}
-          {p.tenure !== null ? ` of ${p.tenure}` : ""} paid · {formatINR(p.paid.total)} in total
+          {p.tenure !== null ? ` of ${p.tenure}` : ""} paid · {formatINR(paidAll)} in total
         </p>
       )}
 
-      <details>
+      <details open={p.active}>
         <summary className="cursor-pointer select-none border-t border-ink/10 pt-3 text-sm">
           {loan.instalments.length} instalment{loan.instalments.length === 1 ? "" : "s"}
+          {loan.fees.length > 0 ? ` and the processing fee` : ""}
           {went ? (
             <>
               {" · all added to "}
@@ -256,13 +262,31 @@ function LoanBlock({ loan }: { loan: LoanView }) {
                   <th>Billed</th>
                   <th className="text-right">Principal</th>
                   <th className="text-right">Interest</th>
-                  <th className="text-right">GST</th>
+                  <th className="text-right">GST on interest</th>
+                  <th className="text-right">Processing fee</th>
+                  <th className="text-right">GST on fee</th>
                   <th className="text-right">Total</th>
                   <th>GST billed in</th>
                   <th>Where it went</th>
                 </tr>
               </thead>
               <tbody>
+                {loan.fees.map((f) => (
+                  <tr key={`fee-${f.id}`}>
+                    <td className="font-medium text-muted">Fee</td>
+                    <td className="whitespace-nowrap">{dayLabel(f.date)}</td>
+                    <td />
+                    <td />
+                    <td />
+                    <td className="whitespace-nowrap text-right">{formatINR(f.fee)}</td>
+                    <td className="whitespace-nowrap text-right">{formatINR(f.gst)}</td>
+                    <td className="whitespace-nowrap text-right font-semibold">{formatINR(f.fee + f.gst)}</td>
+                    <td className="whitespace-nowrap">{monthLabel(f.date.slice(0, 7))}</td>
+                    <td className="whitespace-nowrap">
+                      <StatusPill status={f.status} />
+                    </td>
+                  </tr>
+                ))}
                 {loan.instalments.map((i) => (
                   <tr key={i.id}>
                     <td className="font-medium">{i.instalmentNo ?? ""}</td>
@@ -272,16 +296,33 @@ function LoanBlock({ loan }: { loan: LoanView }) {
                     <td className="whitespace-nowrap text-right">{formatINR(i.principal)}</td>
                     <td className="whitespace-nowrap text-right">{formatINR(i.interest)}</td>
                     <td className="whitespace-nowrap text-right">{i.gst === null ? <span className="text-muted">pending</span> : formatINR(i.gst)}</td>
+                    <td />
+                    <td />
                     <td className="whitespace-nowrap text-right font-semibold">{formatINR(i.principal + i.interest + (i.gst ?? 0))}</td>
                     <td className="whitespace-nowrap">{i.gstPeriod ? monthLabel(i.gstPeriod) : <span className="text-muted">not yet</span>}</td>
                     <td className="whitespace-nowrap">{i.status ? <StatusPill status={i.status} /> : null}</td>
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="font-semibold">
+                  <td colSpan={2}>Paid so far</td>
+                  <td className="whitespace-nowrap text-right">{formatINR(p.paid.principal)}</td>
+                  <td className="whitespace-nowrap text-right">{formatINR(p.paid.interest)}</td>
+                  <td className="whitespace-nowrap text-right">{formatINR(p.paid.gst)}</td>
+                  <td className="whitespace-nowrap text-right">{formatINR(feeTotal)}</td>
+                  <td className="whitespace-nowrap text-right">{formatINR(feeGst)}</td>
+                  <td className="whitespace-nowrap text-right">{formatINR(paidAll)}</td>
+                  <td colSpan={2} />
+                </tr>
+              </tfoot>
             </table>
           </div>
           <p className="text-xs text-muted">
-            Total is what the instalment really cost once its GST arrived. A pending GST usually turns up in the next statement.
+            Each total is what that month really cost once its GST arrived. A pending GST usually turns up in the next statement.
+            {loan.fees.length > 0
+              ? " The processing fee and its GST were billed once, when the loan was booked."
+              : " No processing fee was found for this loan. A fee is matched to the loan that starts within 45 days after it, on the same card."}
           </p>
           {!confirm ? (
             <button
@@ -346,11 +387,11 @@ function ProgressBar({ fraction }: { fraction: number | null }) {
   );
 }
 
-function Figure({ label, value }: { label: string; value: string | null }) {
+function Figure({ label, value, empty = "Not shown" }: { label: string; value: string | null; empty?: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="font-semibold tabular-nums">{value ?? <span className="font-normal text-muted">Not shown</span>}</dd>
+      <dd className="font-semibold tabular-nums">{value ?? <span className="font-normal text-muted">{empty}</span>}</dd>
     </div>
   );
 }
