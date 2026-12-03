@@ -151,6 +151,12 @@ export async function listLedger(ownerEmail: string, by: { year: string } | { st
   return ledgerRows(ownerEmail, where);
 }
 
+/** These lines of the owner, newest first. */
+export async function listLinesByIds(ownerEmail: string, ids: number[]): Promise<LedgerLine[]> {
+  if (ids.length === 0) return [];
+  return ledgerRows(ownerEmail, { ownerEmail, id: { in: ids } });
+}
+
 /** Every EMI row of the owner that prints no loan number, across all years, newest first. */
 export async function listLooseEmiLines(ownerEmail: string): Promise<LedgerLine[]> {
   return ledgerRows(ownerEmail, { ownerEmail, kind: "emi", loanKey: null });

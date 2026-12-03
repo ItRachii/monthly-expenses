@@ -285,3 +285,60 @@ export function sharedStatus(statuses: (LineStatus | null)[]): LineStatus | null
   const key = (s: LineStatus) => (s.kind === "group" ? `group:${s.id}` : s.kind === "notMine" ? `notMine:${s.for}` : s.kind);
   return statuses.every((s) => key(s!) === key(first)) ? first : null;
 }
+
+/**
+ * The day a loan's first instalment was (or would have been) billed: the
+ * earliest instalment on file, moved back by its number. "#4" on 22 Nov
+ * started on 22 Aug. A day past the month's end clamps to its last day.
+ */
+export function loanStartDate(firstDate: string, firstNo: number | null): string {
+  const back = firstNo !== null && firstNo > 1 ? firstNo - 1 : 0;
+  if (back === 0) return firstDate;
+  const [y, m, d] = firstDate.split("-").map(Number);
+  const t = y * 12 + (m - 1) - back;
+  const ny = Math.floor(t / 12);
+  const nm = (t % 12) + 1;
+  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+  return `${ny}-${String(nm).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+}
+
+/** A processing fee charged when a loan was booked, with the GST on it. */
+export interface FeeCharge {
+  id: number;
+  cardId: string;
+  /** YYYY-MM-DD. */
+  date: string;
+  fee: number;
+  gst: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+
+/**
+ * Which loan each processing fee belongs to. A fee prints no loan number, so
+ * it goes to the loan on the same card whose first instalment falls on or
+ * within 45 days after it; the nearest such start wins. A fee no loan
+ * claims, or two loans claim equally, is left loose rather than guessed.
+ */
+export function feesByLoan(
+  fees: FeeCharge[],
+  loans: { loanKey: string; cardId: string | null; start: string }[],
+): { byLoan: Map<string, FeeCharge[]>; loose: FeeCharge[] } {
+  const byLoan = new Map<string, FeeCharge[]>();
+  const loose: FeeCharge[] = [];
+  for (const f of fees) {
+    const near = loans
+      .filter((l) => l.cardId === f.cardId)
+      .map((l) => ({ l, gap: days(f.date, l.start) }))
+      .filter((x) => x.gap >= 0 && x.gap <= 45)
+      .sort((a, b) => a.gap - b.gap);
+    if (near.length === 0 || (near.length > 1 && near[1].gap === near[0].gap)) {
+      loose.push(f);
+      continue;
+    }
+    const key = near[0].l.loanKey;
+    byLoan.set(key, [...(byLoan.get(key) ?? []), f]);
+  }
+  return { byLoan, loose };
+}

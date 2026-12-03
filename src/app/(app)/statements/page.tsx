@@ -3,10 +3,10 @@ import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { statementsEnabled } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
-import { listLedger, listLooseEmiLines, statementCounts } from "@/lib/statementLines";
+import { listLedger, listLinesByIds, listLooseEmiLines, statementCounts } from "@/lib/statementLines";
 import { listCards } from "@/lib/cards";
 import { getUserGroups } from "@/lib/groups";
-import { listLoans, pendingGstReason } from "@/lib/loans";
+import { listLoansWithFees, pendingGstReason } from "@/lib/loans";
 import { monthLabel } from "@/lib/format";
 import { loadCardReview } from "@/lib/cardReviewData";
 import { verdictWords } from "@/lib/cardReview";
@@ -44,10 +44,10 @@ export default async function StatementsPage({
   }
 
   // Every tab's data, each loaded once: the tabs switch in the browser.
-  const [cards, groups, loans, span, counts, looseEmis, review, incomeHistory] = await Promise.all([
+  const [cards, groups, { loans, looseFeeLineIds }, span, counts, looseEmis, review, incomeHistory] = await Promise.all([
     listCards(user.email),
     getUserGroups(user.email),
-    listLoans(user.email),
+    listLoansWithFees(user.email),
     prisma.statementLine.aggregate({ where: { ownerEmail: user.email }, _min: { date: true }, _max: { date: true } }),
     statementCounts(user.email),
     // EMI rows with no loan, for the EMIs tab.
@@ -99,6 +99,10 @@ export default async function StatementsPage({
     }
   }
 
+  // EMI rows and processing fees no loan could be tied to, newest first.
+  const looseFees = await listLinesByIds(user.email, looseFeeLineIds);
+  const looseEmiCharges = [...looseEmis, ...looseFees].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
   const lines = await listLedger(user.email, statement !== null ? { statementId: statement } : { year: String(year) });
 
   const loanNames: Record<string, string> = {};
@@ -139,7 +143,7 @@ export default async function StatementsPage({
             review={named}
           />
         }
-        emis={<Emis loans={loans} looseLines={looseEmis} />}
+        emis={<Emis loans={loans} looseLines={looseEmiCharges} />}
         cards={<CardsAndStatements cards={cards} counts={Object.fromEntries(counts)} verdicts={verdicts} />}
       />
     </div>

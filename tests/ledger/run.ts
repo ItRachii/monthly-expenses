@@ -1,5 +1,5 @@
 // Unit checks for the card spends ledger (no database). Run with `npm run test:ledger`.
-import { canSelect, cleanNotMineName, loanBarFraction, sharedStatus, countStatementLines, filterLines, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statementCountsText, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
+import { canSelect, cleanNotMineName, feesByLoan, loanStartDate, type FeeCharge, loanBarFraction, sharedStatus, countStatementLines, filterLines, ledgerTotals, loanProgress, loanSummaryFor, matchLines, rowToLine, statementCountsText, statusOf, tenureFromInstalment, validateStatementHeader, type LedgerFilter, type LedgerLine, type StoredLine } from "../../src/lib/statements/ledger";
 import type { StatementRow } from "../../src/lib/statements/types";
 
 let failures = 0;
@@ -132,6 +132,25 @@ check("progress: counts and money", pr.paidCount === 4 && pr.monthly === 6900 &&
 check("progress: ends", pr.endsOn === "2027-07" && pr.active);
 check("progress: ended", !loanProgress(ins, 4, "2026-12").active);
 check("progress: unknown tenure", loanProgress(ins, null, "2026-11").endsOn === null && loanProgress(ins, null, "2026-11").active);
+
+// A processing fee prints no loan number: it goes to the loan on the same
+// card that starts within 45 days after it.
+check("loan start: from the first instalment", loanStartDate("2026-08-22", 1) === "2026-08-22");
+check("loan start: worked back from a later instalment", loanStartDate("2026-11-22", 4) === "2026-08-22");
+check("loan start: number unknown is the date itself", loanStartDate("2026-11-22", null) === "2026-11-22");
+check("loan start: month end clamps", loanStartDate("2026-03-31", 2) === "2026-02-28");
+const fee = (id: number, cardId: string, date: string): FeeCharge => ({ id, cardId, date, fee: 299, gst: 53.82 });
+const espressoStart = { loanKey: "l_espresso", cardId: "c1", start: "2026-08-22" };
+const attached = feesByLoan([fee(1, "c1", "2026-08-11")], [espressoStart]);
+check("fee: goes to the loan that starts after it", same(attached.byLoan.get("l_espresso")?.map((f) => f.id), [1]) && attached.loose.length === 0);
+check("fee: another card's loan is not it", feesByLoan([fee(1, "c2", "2026-08-11")], [espressoStart]).loose.length === 1);
+check("fee: a loan that started before it is not it", feesByLoan([fee(1, "c1", "2026-08-23")], [espressoStart]).loose.length === 1);
+check("fee: more than 45 days before the start is not it", feesByLoan([fee(1, "c1", "2026-07-07")], [espressoStart]).loose.length === 1);
+check("fee: on the 45th day it is", feesByLoan([fee(1, "c1", "2026-07-08")], [espressoStart]).byLoan.has("l_espresso"));
+const twoLoans = [espressoStart, { loanKey: "l_phone", cardId: "c1", start: "2026-09-05" }];
+check("fee: the nearest start wins", same(feesByLoan([fee(1, "c1", "2026-08-30")], twoLoans).byLoan.get("l_phone")?.map((f) => f.id), [1]));
+check("fee: two loans starting the same day is not guessed", feesByLoan([fee(1, "c1", "2026-08-11")], [espressoStart, { ...espressoStart, loanKey: "l_twin" }]).loose.length === 1);
+check("fee: a loan with no card is not it", feesByLoan([fee(1, "c1", "2026-08-11")], [{ ...espressoStart, cardId: null }]).loose.length === 1);
 // The progress bar: instalments against the length, else principal against what is left.
 check("bar: by instalments", loanBarFraction({ paidCount: 4, tenure: 12, principalPaid: 4013, outstanding: null }) === 4 / 12);
 check("bar: by principal when the length is not known", loanBarFraction({ paidCount: 4, tenure: null, principalPaid: 3000, outstanding: 9000 }) === 0.25);
