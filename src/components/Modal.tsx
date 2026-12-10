@@ -75,7 +75,11 @@ export function Modal({
     // after it opened, so a text selection dragged onto the backdrop stays.
     let cleanupPointer = () => {};
     if (dismissible) {
+      // A backdrop press targets the dialog itself. Content drawn inside it
+      // but positioned past its box (a dropdown list near the bottom, e.g.
+      // the last categories) targets that content and is not "outside".
       const outside = (e: PointerEvent) => {
+        if (e.target !== dialog) return false;
         const r = dialog.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
