@@ -8,8 +8,9 @@ import { WelcomeForm } from "./WelcomeForm";
 export const metadata: Metadata = { title: "Welcome - Ledger" };
 export const dynamic = "force-dynamic";
 
-// New-user onboarding, outside the app shell: confirm the name from Google
-// and set the monthly income. The app layout sends new users here until done.
+// New-user onboarding, outside the app shell: a short, skippable survey (name,
+// what to track, who costs are shared with, main categories, monthly income).
+// The app layout sends new users here until they finish or skip it.
 export default async function WelcomePage() {
   const user = await requireUser();
   const history = await getIncomeHistory(user.email);

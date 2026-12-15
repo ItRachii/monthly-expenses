@@ -13,7 +13,9 @@ import {
   type IncomeItemInput,
 } from "@/lib/income";
 import { INCOME_KINDS, incomeMonthOptions, previousMonth, type IncomeKind } from "@/lib/incomeMath";
-import { updateName } from "@/lib/users";
+import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
+import { cleanSurvey } from "@/lib/onboarding";
 import { monthKey } from "@/lib/format";
 import { cleanText, isValidMonth, parseMoney } from "@/lib/validate";
 
@@ -64,24 +66,56 @@ export async function dismissIncomePromptAction(choice: "later" | "skipped"): Pr
   return { ok: true };
 }
 
-/** New-user onboarding: confirm the name and set the (required) income. */
-export async function completeOnboardingAction(
-  firstName: string,
-  lastName: string,
-  amount: string,
-): Promise<Result> {
+export type OnboardingInput = {
+  firstName: string;
+  lastName: string;
+  /** Monthly income; "" when that step was skipped. */
+  income: string;
+  answers: { goals?: unknown; sharing?: unknown; categories?: unknown };
+};
+
+/**
+ * Ends new-user onboarding, finished (`input`) or skipped as a whole (null),
+ * with every answer saved at once. Either way the user is not sent back to
+ * the survey. Without an income, a survey that was finished brings the
+ * skippable income popup back once on a later sign-in; a skipped one never
+ * asks again (the income stays editable on the profile).
+ */
+export async function completeOnboardingAction(input: OnboardingInput | null): Promise<Result> {
   const session = await auth();
   const email = session?.user?.email;
   if (!email) return { ok: false, error: "Not signed in." };
-  const first = cleanText(typeof firstName === "string" ? firstName : "", 40);
-  if (!first) return { ok: false, error: "Please enter a first name." };
-  const income = parseMoney(amount);
-  if (income === null) return { ok: false, error: INCOME_ERROR };
-  await updateName(email, first, cleanText(typeof lastName === "string" ? lastName : "", 40) || null);
-  if ((await getIncomeHistory(email)).length === 0) {
-    await setMonthlyIncome(email, income);
-    await setExtraIncomeAsked(email, previousMonth(monthKey(new Date())));
+  const now = new Date();
+  const skipped = input === null;
+  const survey = cleanSurvey(input?.answers, skipped, now);
+
+  let name: { firstName: string; lastName: string | null } | undefined;
+  let income: number | null = null;
+  if (input) {
+    const first = cleanText(typeof input.firstName === "string" ? input.firstName : "", 40);
+    if (!first) return { ok: false, error: "Please enter a first name." };
+    name = { firstName: first, lastName: cleanText(typeof input.lastName === "string" ? input.lastName : "", 40) || null };
+    if (typeof input.income === "string" && input.income.trim()) {
+      income = parseMoney(input.income);
+      if (income === null) return { ok: false, error: INCOME_ERROR };
+    }
   }
+
+  const hadIncome = (await getIncomeHistory(email)).length > 0;
+  if (income !== null && !hadIncome) await setMonthlyIncome(email, income);
+  await prisma.appUser.update({
+    where: { email },
+    data: {
+      ...name,
+      onboardingSurvey: survey as unknown as Prisma.InputJsonValue,
+      // An income set now doesn't bring the monthly "anything extra?"
+      // question straight after.
+      ...(income !== null && !hadIncome ? { extraIncomeAsked: previousMonth(monthKey(now)) } : {}),
+      ...(income === null && !hadIncome
+        ? { incomePrompt: skipped ? "skipped" : "later", incomePromptAt: now }
+        : {}),
+    },
+  });
   revalidatePath("/", "layout");
   return { ok: true };
 }

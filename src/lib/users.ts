@@ -22,7 +22,7 @@ export async function upsertUserOnSignIn(email: string, name: string, image: str
   const now = new Date();
   await prisma.appUser.upsert({
     where: { email: id },
-    // New users are asked for their income during onboarding.
+    // New users get the onboarding survey (/welcome) first.
     create: {
       email: id,
       emailEnc,

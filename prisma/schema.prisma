@@ -139,6 +139,11 @@ model AppUser {
    */
   cardDueReminders Boolean   @default(true) @map("card_due_reminders")
   lastSignInAt     DateTime? @map("last_sign_in_at")
+  /**
+   * Onboarding survey answers (SurveyAnswers in src/lib/onboarding.ts), or
+   * null for users from before the survey.
+   */
+  onboardingSurvey Json?     @map("onboarding_survey")
 
   @@map("app_users")
 }
