@@ -20,6 +20,7 @@ import {
   type ContactRow,
   type ContactStatus,
 } from "@/lib/contacts";
+import { InfoTip } from "@/components/InfoTip";
 
 // Adding people to a group: by typed address, from Google Contacts, from the
 // phone's contact picker (where the browser has one), or with a join link
@@ -208,10 +209,12 @@ export function AddPeople({
           Copy
         </button>
       </div>
-      <p className="text-xs text-muted">
-        Anyone who opens this link can join the group and see its expenses. It stops working after{" "}
-        {JOIN_LINK_DAYS} days or {JOIN_LINK_MAX_USES} joins, and an admin can revoke it sooner.
-      </p>
+      <div className="flex items-center gap-1 text-xs text-muted">
+        <p>Anyone with this link can join and see expenses.</p>
+        <InfoTip label="the join link">
+          It stops working after {JOIN_LINK_DAYS} days or {JOIN_LINK_MAX_USES} joins, and an admin can revoke it sooner.
+        </InfoTip>
+      </div>
     </div>
   ) : null;
 
@@ -345,9 +348,10 @@ export function AddPeople({
           Add
         </button>
       </form>
-      <p className="text-xs text-muted">
-        Someone who already has an account joins straight away. Anyone else gets an invite by email.
-      </p>
+      <div className="flex items-center gap-1 text-xs text-muted">
+        <p>They join now or get an email invite.</p>
+        <InfoTip label="adding by email">Someone who already has an account joins straight away. Anyone else gets an invite by email.</InfoTip>
+      </div>
     </div>
   );
 }

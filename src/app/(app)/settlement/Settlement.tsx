@@ -51,6 +51,7 @@ function settledAt(iso: string): { day: string; time: string } {
   return { day, time: `${h % 12 || 12}:${m} ${h < 12 ? "am" : "pm"}` };
 }
 import { settleAction } from "@/lib/actions/settlements";
+import { InfoTip } from "@/components/InfoTip";
 
 interface Member {
   /** Opaque member key — matches the masked payer/split values in rows. */
@@ -343,11 +344,10 @@ export function Settlement({
 
               {remainingTransfers.length > 0 ? (
                 <form onSubmit={settle} className="card space-y-4">
-                  <h3 className="section-title">Record a Settlement Payment</h3>
-                  <p className="text-xs text-muted">
-                    Part payments are fine: whatever is left stays owed until
-                    it is paid.
-                  </p>
+                  <div className="flex items-center gap-1">
+                    <h3 className="section-title">Record a Settlement Payment</h3>
+                    <InfoTip label="part payments">Part payments are fine: whatever is left stays owed until it is paid.</InfoTip>
+                  </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="label">Who is paying?</label>

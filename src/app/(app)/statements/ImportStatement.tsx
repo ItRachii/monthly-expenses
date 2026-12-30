@@ -18,6 +18,7 @@ import { formatINR, monthKey, monthLabel } from "@/lib/format";
 import { MonthPicker } from "@/components/MonthPicker";
 import { incomeMonthOptions } from "@/lib/incomeMath";
 import { SummaryGrid, UnsupportedBankDialog } from "./parts";
+import { InfoTip } from "@/components/InfoTip";
 
 type Phase = "pick" | "reading" | "confirm";
 
@@ -242,12 +243,15 @@ export function ImportStatement({
               <ReceiptIcon />
             </span>
             <div className="space-y-1">
-              <h2 className="section-title">Import a credit card statement</h2>
-              <p className="text-sm text-muted">
-                HDFC Bank and ICICI Bank statements as PDF, Excel (.xlsx) or CSV. The file is read on this device: it is never
-                uploaded. Your name, address, card number, phone and email are dropped before anything
-                is read. Only the statement&apos;s rows, its summary and its EMI details are saved.
-              </p>
+              <div className="flex items-center gap-1">
+                <h2 className="section-title">Import a credit card statement</h2>
+                <InfoTip label="importing a statement">
+                  HDFC Bank and ICICI Bank statements as PDF, Excel (.xlsx) or CSV. The file is read on this device: it is never
+                  uploaded. Your name, address, card number, phone and email are dropped before anything
+                  is read. Only the statement&apos;s rows, its summary and its EMI details are saved.
+                </InfoTip>
+              </div>
+              <p className="text-sm text-muted">HDFC Bank and ICICI Bank only.</p>
             </div>
           </div>
 
@@ -257,7 +261,7 @@ export function ImportStatement({
             disabled={phase === "reading"}
             onFiles={(fs) => pick(fs[0] ?? null)}
             onReject={(fs) => setError(`${fs[0].name} is not a PDF, Excel (.xlsx) or CSV file.`)}
-            hint="Supported formats: PDF, Excel (.xlsx), CSV. Read on this device, never uploaded."
+            hint="PDF, Excel (.xlsx) or CSV. Never uploaded."
           >
             {file ? (
               <span className="max-w-full truncate rounded-full bg-ink/[0.06] px-3 py-1 text-xs text-ink">
@@ -275,9 +279,16 @@ export function ImportStatement({
                 void run(file, password);
               }}
             >
-              <label className="block">
-                <span className="label">PDF password</span>
+              <div>
+                <div className="mb-1 flex items-center gap-1">
+                  <label htmlFor="statement-password" className="label mb-0">PDF password</label>
+                  <InfoTip label="the PDF password">
+                    Bank statements are usually locked. The password is often the first four letters of your
+                    name in capitals followed by your date of birth as DDMM. It stays on this device.
+                  </InfoTip>
+                </div>
                 <input
+                  id="statement-password"
                   type="password"
                   className="input"
                   value={password}
@@ -285,12 +296,8 @@ export function ImportStatement({
                   autoFocus
                   autoComplete="off"
                 />
-              </label>
+              </div>
               {wrongPassword ? <div className="alert-error">That password did not open the file.</div> : null}
-              <p className="text-xs text-muted">
-                Bank statements are usually locked. The password is often the first four letters of your
-                name in capitals followed by your date of birth as DDMM. It stays on this device.
-              </p>
               <button type="submit" className="btn-primary" disabled={!password || phase === "reading"}>
                 Unlock and read
               </button>
@@ -431,7 +438,10 @@ export function ImportStatement({
             {error ? <div className="alert-error">{error}</div> : null}
 
             <div className="flex flex-col gap-2 border-t border-ink/10 pt-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-muted">Every line is saved. You choose what each one is for afterwards.</p>
+              <div className="flex items-center gap-1 text-xs text-muted">
+                <p>Every line is saved.</p>
+                <InfoTip label="saving the statement">You choose what each line is for afterwards, on the Spends tab.</InfoTip>
+              </div>
               <button type="button" className="btn-primary" disabled={saving || rows.length === 0} onClick={save}>
                 {saving ? "Saving…" : "Save statement"}
               </button>
@@ -443,13 +453,15 @@ export function ImportStatement({
               Something look wrong? Anonymised statement text
             </summary>
             <div className="mt-3 space-y-2 text-sm">
-              <p className="text-muted">
-                These are the only lines the parser saw, after card numbers, references and contact
-                details were removed. Share them to get the parser fixed for your statement layout.
-              </p>
-              <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={copyDebug}>
-                {copied ? "Copied" : "Copy anonymised text"}
-              </button>
+              <div className="flex items-center gap-1">
+                <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={copyDebug}>
+                  {copied ? "Copied" : "Copy anonymised text"}
+                </button>
+                <InfoTip label="the anonymised text">
+                  These are the only lines the parser saw, after card numbers, references and contact
+                  details were removed. Share them to get the parser fixed for your statement layout.
+                </InfoTip>
+              </div>
               {parsed.unparsed.length > 0 ? (
                 <div className="alert-warning">
                   Not read: {parsed.unparsed.map((u) => u.text).join(" | ")}

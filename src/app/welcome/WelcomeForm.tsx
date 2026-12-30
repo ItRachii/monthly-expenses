@@ -6,6 +6,7 @@ import { completeOnboardingAction, type OnboardingInput } from "@/lib/actions/in
 import { isMoneyInput } from "@/components/IncomePrompt";
 import { CheckIcon, CreditCardIcon, PeopleIcon, WalletIcon } from "@/components/Icons";
 import { GOALS, SHARING, SURVEY_CATEGORIES, type Goal, type Sharing } from "@/lib/onboarding";
+import { InfoTip } from "@/components/InfoTip";
 
 const GOAL_ICONS: Record<Goal, typeof WalletIcon> = {
   personal: WalletIcon,
@@ -20,8 +21,8 @@ const STEPS = [
   { title: "Welcome to Ledger", sub: "A few quick questions so the app fits how you use money. Skip any of them." },
   { title: "Who do you share costs with?", sub: "Pick everyone that applies." },
   { title: "Where does most of your money go?", sub: "Pick your main categories." },
-  { title: "Your monthly income", sub: "Lets the app show what you save each month after your own spending and your share in groups." },
-] as const;
+  { title: "Your monthly income", sub: "Your fixed take-home pay.", more: "Lets the app show what you save each month after your own spending and your share in groups." },
+] as { title: string; sub: string; /** A longer reason, behind an info icon. */ more?: string }[];
 
 function toggle<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -112,7 +113,10 @@ export function WelcomeForm({ firstName, lastName }: { firstName: string; lastNa
 
       <div>
         <h1>{STEPS[step].title}</h1>
-        <p className="mt-1 text-sm text-muted">{STEPS[step].sub}</p>
+        <div className="mt-1 flex items-center gap-1 text-sm text-muted">
+          <p>{STEPS[step].sub}</p>
+          {STEPS[step].more ? <InfoTip label="why we ask">{STEPS[step].more}</InfoTip> : null}
+        </div>
       </div>
 
       {step === 0 ? (
@@ -225,7 +229,7 @@ export function WelcomeForm({ firstName, lastName }: { firstName: string; lastNa
             autoFocus
           />
           <p className="mt-1 text-xs text-muted">
-            Your fixed take-home pay. You can change it later on your profile.
+            You can change it later on your profile.
           </p>
         </div>
       ) : null}

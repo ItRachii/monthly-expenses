@@ -17,6 +17,7 @@ import {
 import { formatINR, monthLabel } from "@/lib/format";
 import { TrendingDownIcon, TrendingUpIcon } from "@/components/Icons";
 import { DRAW_MS, useCountUp, useReducedMotion } from "./motion";
+import { InfoTip } from "@/components/InfoTip";
 
 // ---------------------------------------------------------------------------
 // Shared category palette.
@@ -809,14 +810,12 @@ export function CategoryDonut({
         </ul>
       </div>
       <p className="text-xs text-muted">
-        {selected ? (
-          "Tap the empty part of the chart, or the same slice again, to remove the filter."
-        ) : (
-          <>
-            <span className="[@media(pointer:coarse)]:hidden">Hover a slice to see what it cost; click it to filter the expense detail.</span>
-            <span className="hidden [@media(pointer:coarse)]:inline">Tap a slice to see what it cost and filter the expense detail.</span>
-          </>
-        )}
+        <span className="align-middle">{selected ? "Pick the same slice again to remove the filter." : "Pick a slice to filter the expenses."}</span>{" "}
+        <InfoTip label="filtering with this chart">
+          <span className="[@media(pointer:coarse)]:hidden">Hover a slice to see what it cost; click it to filter the expense detail.</span>
+          <span className="hidden [@media(pointer:coarse)]:inline">Tap a slice to see what it cost and filter the expense detail.</span>{" "}
+          The empty part of the chart, or the same slice again, removes the filter.
+        </InfoTip>
       </p>
     </ChartCard>
   );

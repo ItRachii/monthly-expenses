@@ -1,5 +1,6 @@
 import type { ScanMetrics } from "@/lib/metrics/scanMath";
 import { ABANDONED_AFTER_MS } from "@/lib/metrics/scanMath";
+import { InfoTip } from "@/components/InfoTip";
 
 // The scanner's usage, as the metrics page shows it: who uses it, how often
 // it was down, how far people get, and where it fails. Counts and fixed
@@ -44,11 +45,15 @@ function Tile({ label: l, value, children }: { label: string; value: string; chi
   );
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+/** note: one line under the title. info: a longer explanation, behind an icon. */
+function Section({ title, note, info, children }: { title: string; note?: string; info?: string; children: React.ReactNode }) {
   return (
     <section className="card space-y-3">
       <div>
-        <h2 className="section-title">{title}</h2>
+        <div className="flex items-center gap-1">
+          <h2 className="section-title">{title}</h2>
+          {info ? <InfoTip label={title}>{info}</InfoTip> : null}
+        </div>
         {note ? <p className="mt-1 text-xs text-muted">{note}</p> : null}
       </div>
       {children}
@@ -80,11 +85,14 @@ export function ScanSections({ scan }: { scan: ScanMetrics | null }) {
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <h2 className="section-title">Scanner usage</h2>
-        <p className="text-sm text-muted">
-          Receipts and order screenshots, {win}. An attempt runs from opening the scanner to saving or leaving. Counts and fixed codes only:
-          no images, text, amounts or names are recorded.
-        </p>
+        <div className="flex items-center gap-1">
+          <h2 className="section-title">Scanner usage</h2>
+          <InfoTip label="scanner usage">
+            An attempt runs from opening the scanner to saving or leaving. Counts and fixed codes only: no images, text, amounts or
+            names are recorded.
+          </InfoTip>
+        </div>
+        <p className="text-sm text-muted">Receipts and order screenshots, {win}.</p>
       </div>
 
       {s.tracking.dropped > 0 ? (
@@ -123,7 +131,7 @@ export function ScanSections({ scan }: { scan: ScanMetrics | null }) {
         </div>
       </Section>
 
-      <Section title="2. How often it was down" note="Asked each time the scanner is opened. The laptop being off and the tunnel dropping look the same from here.">
+      <Section title="2. How often it was down" info="Asked each time the scanner is opened. The laptop being off and the tunnel dropping look the same from here.">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Tile label="Down when opened" value={String(s.availability.down)}>
             <div className="metric-delta">of {s.availability.checks} checks</div>
@@ -185,7 +193,7 @@ export function ScanSections({ scan }: { scan: ScanMetrics | null }) {
         </div>
       </Section>
 
-      <Section title="4. Where it fails" note="Per stage, as a share of the times that stage ran. Warnings are not failures: the read worked but looked shaky.">
+      <Section title="4. Where it fails" info="Per stage, as a share of the times that stage ran. Warnings are not failures: the read worked but looked shaky.">
         <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
@@ -222,7 +230,7 @@ export function ScanSections({ scan }: { scan: ScanMetrics | null }) {
         ) : null}
       </Section>
 
-      <Section title="Quality" note="How much people fix after the scan, and how long it takes.">
+      <Section title="Quality" info="How much people fix after the scan, and how long it takes.">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <Tile label="Items edited per saved attempt" value={one(s.quality.edited)} />
           <Tile label="Items removed per saved attempt" value={one(s.quality.removed)} />

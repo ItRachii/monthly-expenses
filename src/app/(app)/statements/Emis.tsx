@@ -8,6 +8,7 @@ import { loanBarFraction, sharedStatus, statusOf, type LedgerLine } from "@/lib/
 import { PencilIcon } from "@/components/Icons";
 import { formatINR, monthLabel, round2, shortDate as dayLabel } from "@/lib/format";
 import { StatusPill } from "./SpendRow";
+import { InfoTip } from "@/components/InfoTip";
 
 /** The EMIs tab: one block per loan, active first, ended ones collapsed. */
 export function Emis({ loans, looseLines }: { loans: LoanView[]; looseLines: LedgerLine[] }) {
@@ -40,8 +41,10 @@ export function Emis({ loans, looseLines }: { loans: LoanView[]; looseLines: Led
       ) : null}
       {looseLines.length > 0 ? (
         <section className="space-y-2">
-          <h2 className="section-title">Other EMI charges</h2>
-          <p className="text-xs text-muted">These rows print no loan number, so they cannot be tied to a loan.</p>
+          <div className="flex items-center gap-1">
+            <h2 className="section-title">Other EMI charges</h2>
+            <InfoTip label="other EMI charges">These rows print no loan number, so they cannot be tied to a loan.</InfoTip>
+          </div>
           <ul className="divide-y divide-ink/10 rounded-lg border border-ink/10">
             {looseLines.map((l) => (
               <li key={l.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
@@ -318,12 +321,15 @@ function LoanBlock({ loan }: { loan: LoanView }) {
               </tfoot>
             </table>
           </div>
-          <p className="text-xs text-muted">
-            Each total is what that month really cost once its GST arrived. A pending GST usually turns up in the next statement.
-            {loan.fees.length > 0
-              ? " The processing fee and its GST were billed once, when the loan was booked."
-              : " No processing fee was found for this loan. A fee is matched to the loan that starts within 45 days after it, on the same card."}
-          </p>
+          <div className="flex items-center gap-1 text-xs text-muted">
+            <p>{loan.fees.length > 0 ? "How these totals are worked out" : "No processing fee was found for this loan."}</p>
+            <InfoTip label="these totals">
+              Each total is what that month really cost once its GST arrived. A pending GST usually turns up in the next statement.
+              {loan.fees.length > 0
+                ? " The processing fee and its GST were billed once, when the loan was booked."
+                : " A processing fee is matched to the loan that starts within 45 days after it, on the same card."}
+            </InfoTip>
+          </div>
           {!confirm ? (
             <button
               type="button"
