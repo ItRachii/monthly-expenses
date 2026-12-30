@@ -25,7 +25,6 @@ export interface GroupBalance {
   memberCount: number;
   /** Your net across all months: positive = you are owed. */
   net: number;
-  lines: BalanceLine[];
   settled: boolean;
 }
 
@@ -81,7 +80,6 @@ export async function getGroupBalancesForUser(
       name: g.name,
       memberCount: participants.length,
       net,
-      lines,
       settled: lines.length === 0,
     });
   }

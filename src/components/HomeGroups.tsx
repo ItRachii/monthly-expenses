@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { GroupBalance } from "@/lib/balances";
-import { BalanceHeadline, BalanceLines } from "./BalanceSummary";
+import { BalanceHeadline } from "./BalanceSummary";
 
-// Splitwise-style group cards: net balance headline + per-member lines.
+// One card per group: its name and your total in it. Who owes whom is on the
+// group page, so a card stays the same size however many people are in it.
 // Settled-up groups collapse behind a toggle so the list stays scannable.
 
 function GroupCard({ g }: { g: GroupBalance }) {
@@ -18,11 +19,6 @@ function GroupCard({ g }: { g: GroupBalance }) {
       <div className="mt-2">
         <BalanceHeadline net={g.settled ? 0 : g.net} />
       </div>
-      {g.lines.length > 0 ? (
-        <div className="mt-3">
-          <BalanceLines lines={g.lines} />
-        </div>
-      ) : null}
     </Link>
   );
 }

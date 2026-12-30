@@ -20,7 +20,7 @@ export function BalanceHeadline({ net, size = "card" }: { net: number; /** "hero
   );
 }
 
-/** Per-person lines under the headline. Renders nothing when empty. */
+/** Per-person lines under the group page's headline. Renders nothing when empty. */
 export function BalanceLines({ lines }: { lines: BalanceLine[] }) {
   if (lines.length === 0) return null;
   return (
