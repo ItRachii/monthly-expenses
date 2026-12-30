@@ -15,7 +15,7 @@ import { getGroupSharesByMonth, getIncomeHistory, getIncomeItems } from "@/lib/i
 import { SAVINGS_FLOOR, monthFinance, savingsPercent, totalForMonth } from "@/lib/incomeMath";
 
 // Splitwise-style dashboard: overall position, one card per group with
-// per-member balances, a Personal card, and the Add-expense FAB.
+// your total in it, a Personal card, and the Add-expense FAB.
 export default async function HomePage() {
   const user = await requireUser();
   const thisMonth = monthKey(new Date());
