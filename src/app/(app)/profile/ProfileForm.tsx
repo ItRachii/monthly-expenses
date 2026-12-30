@@ -54,7 +54,7 @@ export function ProfileForm({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* Header: avatar + who you are. Editing lives on the details card
           below, next to the fields it changes. */}
       <section className="card flex items-center gap-4">
@@ -65,7 +65,7 @@ export function ProfileForm({
         </div>
       </section>
 
-      <form onSubmit={save} className="card space-y-5">
+      <form onSubmit={save} className="card space-y-6">
         <div className="flex items-center justify-between gap-3">
           <h2 className="section-title">Personal information</h2>
           {!editing ? <EditButton onClick={startEdit} /> : null}
@@ -75,7 +75,7 @@ export function ProfileForm({
           <div className={message.ok ? "alert-success" : "alert-error"}>{message.text}</div>
         ) : null}
 
-        <dl className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6">
           <Field label="First name">
             {editing ? (
               <input

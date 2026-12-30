@@ -691,7 +691,7 @@ export function ReceiptScanner({
             // tablet up; on a phone the category drops under the name so the
             // price keeps its room.
             <div className="divide-y divide-ink/10 border-y border-ink/10">
-              <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_7rem] items-center gap-x-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted sm:grid-cols-[1.5rem_minmax(0,1fr)_11rem_8.5rem]">
+              <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_7rem] items-center gap-x-3 py-2 eyebrow sm:grid-cols-[1.5rem_minmax(0,1fr)_11rem_8.5rem]">
                 <input
                   type="checkbox"
                   aria-label={allChosen ? "Leave out every item" : "Add every item"}

@@ -38,7 +38,7 @@ function hueFor(key: string): number {
 const SIZES = {
   xs: "h-4 w-4 text-[7px]",
   sm: "h-6 w-6 text-[9px]",
-  md: "h-8 w-8 text-[11px]",
+  md: "h-8 w-8 text-2xs",
 } as const;
 
 /**

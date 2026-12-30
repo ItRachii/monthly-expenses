@@ -111,7 +111,7 @@ export function AddExpenseProvider({
           role="status"
           className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 md:bottom-8"
         >
-          <div className="toast-in rounded-lg border border-emerald-500/30 bg-surface px-4 py-2.5 text-sm text-positive shadow-xl">
+          <div className="toast-in rounded-lg border border-positive/30 bg-surface px-4 py-2.5 text-sm text-positive shadow-xl">
             {toast}
           </div>
         </div>

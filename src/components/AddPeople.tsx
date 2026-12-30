@@ -237,7 +237,7 @@ export function AddPeople({
           <button type="button" className="icon-btn -ml-2" aria-label="Back to group settings" onClick={closeList}>
             <ArrowLeftIcon />
           </button>
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
+          <h3 className="eyebrow">
             {list.source === "google" ? "Google Contacts" : "Phone contacts"}
           </h3>
         </div>
@@ -310,7 +310,7 @@ export function AddPeople({
 
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Add people</h3>
+      <h3 className="eyebrow">Add people</h3>
       {alert}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="chip-btn" disabled={pending} onClick={() => openGoogle(true)}>

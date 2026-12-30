@@ -16,19 +16,17 @@ export default async function GroupsPage() {
   const unreadOf = new Map(recent.map((r) => [r.id, r.unread]));
 
   return (
-    <div className="space-y-6">
-      <h1>Groups</h1>
+    <GroupsManager
+      groups={groups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        description: g.description,
+        memberCount: balanceOf.get(g.id)?.memberCount ?? 0,
+        net: balanceOf.get(g.id)?.net ?? 0,
+        unread: unreadOf.get(g.id) ?? 0,
+      }))}
+    >
       {pending.length > 0 ? <PendingInvites invites={pending} /> : null}
-      <GroupsManager
-        groups={groups.map((g) => ({
-          id: g.id,
-          name: g.name,
-          description: g.description,
-          memberCount: balanceOf.get(g.id)?.memberCount ?? 0,
-          net: balanceOf.get(g.id)?.net ?? 0,
-          unread: unreadOf.get(g.id) ?? 0,
-        }))}
-      />
-    </div>
+    </GroupsManager>
   );
 }

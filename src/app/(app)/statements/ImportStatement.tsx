@@ -238,7 +238,7 @@ export function ImportStatement({
       {phase !== "confirm" ? (
         <section className="card space-y-4">
           <div className="flex items-start gap-3">
-            <span className="mt-0.5 text-primary">
+            <span className="mt-0.5 text-primary-light">
               <ReceiptIcon />
             </span>
             <div className="space-y-1">
@@ -377,7 +377,7 @@ export function ImportStatement({
 
             {parsed.summary ? (
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Statement summary</h3>
+                <h3 className="eyebrow">Statement summary</h3>
                 <SummaryGrid summary={parsed.summary} />
               </div>
             ) : null}
@@ -385,7 +385,7 @@ export function ImportStatement({
             <div className="grid grid-cols-3 gap-2 text-sm">
               {counts.map((c) => (
                 <div key={c.label} className="rounded-lg bg-ink/5 p-3" data-count={c.label}>
-                  <div className="truncate text-xs uppercase tracking-wide text-muted">{c.label}</div>
+                  <div className="truncate text-xs text-muted">{c.label}</div>
                   <div className="font-semibold">{formatINR(sum(c.rows))}</div>
                   <div className="text-xs text-muted">
                     {c.rows.length} row{c.rows.length === 1 ? "" : "s"}
@@ -408,7 +408,7 @@ export function ImportStatement({
 
             {parsed.loans.length > 0 ? (
               <div className="rounded-lg border border-ink/10 p-3 text-sm" data-loans>
-                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Loans on this card, as the statement lists them</div>
+                <div className="mb-1 eyebrow">Loans on this card, as the statement lists them</div>
                 <ul className="space-y-1">
                   {parsed.loans.map((l, i) => (
                     <li key={i}>

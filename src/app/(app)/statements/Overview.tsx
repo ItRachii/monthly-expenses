@@ -48,7 +48,7 @@ export function Overview({ data, initialCard, hasIncome }: { data: ReviewData; i
 
   const emi = data.emi;
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {withStatements.length > 1 ? (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Card">
           <button type="button" aria-pressed={card === null} className={chip(card === null)} onClick={() => setCard(null)}>
@@ -62,51 +62,52 @@ export function Overview({ data, initialCard, hasIncome }: { data: ReviewData; i
         </div>
       ) : null}
 
-      {shown.map((c) => (
-        <CardBlock key={c.cardId} card={c} />
-      ))}
+      <div className="page-grid">
+        {shown.map((c) => (
+          <CardBlock key={c.cardId} card={c} wide={shown.length === 1} />
+        ))}
 
-      <section className="card space-y-3">
-        <h2 className="section-title">EMIs</h2>
-        {emi.monthly > 0 ? (
-          <p className="text-sm">
-            <span className="font-medium tabular-nums">{formatINR(emi.monthly)}</span> a month
-            {emi.pct !== null ? (
-              <>
-                {" · "}
-                <span className={emi.heavy ? "font-medium text-warning" : ""}>
-                  {emi.over100 ? "over 100%" : `${emi.pct}%`} of regular income
-                </span>
-                {emi.heavy ? <span className="font-medium text-warning"> · Heavy</span> : null}
-              </>
-            ) : null}
-          </p>
-        ) : (
-          <p className="text-sm text-muted">No active EMIs.</p>
-        )}
-        {emi.monthly > 0 && emi.pct === null ? (
-          <p className="text-sm text-muted">
-            {hasIncome ? "Set this month's regular income to see this against what you earn." : "Add your monthly income to see this against what you earn."}{" "}
-            <Link href="/profile" className="text-primary underline">
-              Profile
-            </Link>
-          </p>
-        ) : null}
-        <EmiBars points={emiPoints} />
-      </section>
-
-      {categories.length > 0 ? (
-        <section className="space-y-2">
-          <h2 className="section-title">Where it went (latest statement)</h2>
-          <CategoryDonut rows={categories} palette={palette} selected={slice} onSelect={setSlice} onClear={() => setSlice(null)} />
+        <section className={`card col-span-full min-w-0 space-y-3 ${categories.length > 0 ? "lg:col-span-6" : ""}`}>
+          <h2 className="section-title">EMIs</h2>
+          {emi.monthly > 0 ? (
+            <p className="text-sm">
+              <span className="figure">{formatINR(emi.monthly)}</span> a month
+              {emi.pct !== null ? (
+                <>
+                  {" · "}
+                  <span className={emi.heavy ? "font-medium text-warning" : ""}>
+                    {emi.over100 ? "over 100%" : `${emi.pct}%`} of regular income
+                  </span>
+                  {emi.heavy ? <span className="font-medium text-warning"> · Heavy</span> : null}
+                </>
+              ) : null}
+            </p>
+          ) : (
+            <p className="text-sm text-muted">No active EMIs.</p>
+          )}
+          {emi.monthly > 0 && emi.pct === null ? (
+            <p className="text-sm text-muted">
+              {hasIncome ? "Set this month's regular income to see this against what you earn." : "Add your monthly income to see this against what you earn."}{" "}
+              <Link href="/profile" className="link">
+                Profile
+              </Link>
+            </p>
+          ) : null}
+          <EmiBars points={emiPoints} />
         </section>
-      ) : null}
+
+        {categories.length > 0 ? (
+          <div className="col-span-full min-w-0 lg:col-span-6">
+            <CategoryDonut title="Where it went (latest statement)" rows={categories} palette={palette} selected={slice} onSelect={setSlice} onClear={() => setSlice(null)} />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
 
 /** One card: its latest statement's verdict and the budget editor, then the trend. */
-function CardBlock({ card }: { card: CardReview }) {
+function CardBlock({ card, wide }: { card: CardReview; /** The only card shown: takes the full row. */ wide: boolean }) {
   const latest = card.statements[0];
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState("");
@@ -134,7 +135,7 @@ function CardBlock({ card }: { card: CardReview }) {
   }
 
   return (
-    <section className="card space-y-4">
+    <section className={`card col-span-full min-w-0 space-y-4 ${wide ? "" : "lg:col-span-6"}`}>
       <StatementVerdict review={latest} label={card.label} onEditBudget={open} />
       {editing ? (
         <form onSubmit={save} className="space-y-2">

@@ -8,6 +8,20 @@ const config: Config = {
   // screens and it sticks until the next tap elsewhere.
   future: { hoverOnlyWhenSupported: true },
   theme: {
+    // The whole type scale: replaces Tailwind's, so an off-scale size is not
+    // available. Roles (page title, section title, figure...) are classes in
+    // globals.css; prefer those over a bare size. Big sizes tighten up.
+    fontSize: {
+      "2xs": ["0.6875rem", { lineHeight: "1rem" }],
+      xs: ["0.75rem", { lineHeight: "1rem" }],
+      sm: ["0.875rem", { lineHeight: "1.25rem" }],
+      base: ["1rem", { lineHeight: "1.5rem" }],
+      lg: ["1.125rem", { lineHeight: "1.75rem", letterSpacing: "-0.01em" }],
+      xl: ["1.25rem", { lineHeight: "1.75rem", letterSpacing: "-0.01em" }],
+      "2xl": ["1.5rem", { lineHeight: "2rem", letterSpacing: "-0.02em" }],
+      "3xl": ["1.875rem", { lineHeight: "2.25rem", letterSpacing: "-0.02em" }],
+      "4xl": ["2.25rem", { lineHeight: "2.5rem", letterSpacing: "-0.025em" }],
+    },
     extend: {
       // Every colour is a CSS variable holding RGB channels, set per theme
       // in globals.css ([data-theme]), so opacity modifiers (bg-ink/5) and
@@ -15,11 +29,12 @@ const config: Config = {
       colors: {
         background: tone("background"),
         surface: tone("surface"),
+        // The one accent. Everything interactive or selected uses it; nothing
+        // else in the interface has a hue except the state colours below.
         primary: tone("primary"),
         // Primary for text and icons: lighter on dark, deeper on light, 7:1
         // on the surface either way.
         "primary-light": tone("primary-light"),
-        accent: tone("accent"),
         ink: tone("ink"),
         muted: tone("muted"),
         // Money and state colours, readable on both surfaces.

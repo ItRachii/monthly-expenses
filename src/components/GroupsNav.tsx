@@ -27,7 +27,7 @@ function GroupAvatar({ name, active, size = "sm" }: { name: string; active: bool
     <span
       aria-hidden
       className={`flex shrink-0 items-center justify-center rounded-md font-semibold transition-colors ${
-        size === "lg" ? "h-8 w-8 text-xs" : "h-6 w-6 text-[10px]"
+        size === "lg" ? "h-8 w-8 text-xs" : "h-6 w-6 text-2xs"
       } ${
         size === "lg"
           ? // Solid on the rail, where the tree line runs behind the avatars.
@@ -191,7 +191,7 @@ export function GroupsNav({ groups, collapsed }: { groups: SidebarGroup[]; colla
                     <SlidingName text={g.name} className="min-w-0 flex-1" />
                     {g.unread > 0 ? (
                       <span
-                        className="shrink-0 rounded-md bg-ink/[0.07] px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-ink/80"
+                        className="shrink-0 rounded-md bg-ink/[0.07] px-1.5 py-0.5 text-2xs font-medium leading-none tabular-nums text-ink/80"
                         title={unreadLabel(g.unread)}
                       >
                         {g.unread > 99 ? "99+" : g.unread}

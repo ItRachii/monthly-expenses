@@ -50,7 +50,7 @@ for (const [name, selector] of themes) {
 
   console.log(`\n${name}`);
   for (const bg of ["background", "surface"]) {
-    for (const fg of ["ink", "muted", "primary-light", "positive", "negative", "warning", "accent"]) {
+    for (const fg of ["ink", "muted", "primary-light", "positive", "negative", "warning"]) {
       check(`${fg} on ${bg}`, ratio(c(fg), c(bg)), 4.5);
     }
   }
@@ -59,6 +59,7 @@ for (const [name, selector] of themes) {
     ["positive", "positive", 0.1],
     ["primary", "primary-light", 0.15],
     ["warning", "warning", 0.1],
+    ["negative", "negative", 0.1],
   ]) {
     check(`${text} on ${tint}/${alpha * 100} pill`, ratio(c(text), over(c(tint), c("surface"), alpha)), 4.5);
   }

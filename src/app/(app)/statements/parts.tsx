@@ -34,7 +34,7 @@ export function SummaryGrid({ summary }: { summary: NonNullable<ParsedStatement[
     <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-5">
       {cells.map(([label, value, strong]) => (
         <div key={label} className="rounded-lg bg-ink/5 p-3">
-          <div className="truncate text-xs uppercase tracking-wide text-muted">{label}</div>
+          <div className="truncate text-xs text-muted">{label}</div>
           <div className={strong ? "text-base font-semibold" : "font-medium"}>{value}</div>
         </div>
       ))}
@@ -62,7 +62,7 @@ export function RowDetails({
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
-        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Breakdown</div>
+        <div className="mb-1 eyebrow">Breakdown</div>
         <table className="w-full text-sm">
           <tbody>
             {line.parts.map((p, i) => (
@@ -96,7 +96,7 @@ export function RowDetails({
         ) : null}
       </div>
       <div className="space-y-1 text-sm">
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted">Statement</div>
+        <div className="eyebrow">Statement</div>
         <div>{statement ?? "Unknown statement"}</div>
         <div className="text-xs text-muted">Date: {shortDate(line.date)}</div>
         {line.linked ? <div className="text-xs text-muted">Linked to an expense you entered by hand.</div> : null}

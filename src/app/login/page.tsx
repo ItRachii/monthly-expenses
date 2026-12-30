@@ -60,16 +60,16 @@ export default async function LoginPage({
       {/* Ambient gradient glows behind the card. */}
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <div className="absolute -left-40 -top-40 h-96 w-96 rounded-full bg-primary/25 blur-3xl" />
-        <div className="absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-emerald-500/15 blur-3xl" />
+        <div className="absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-primary-light/10 blur-3xl" />
       </div>
 
-      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-3xl border border-white/10 bg-surface shadow-2xl md:h-[600px] md:grid-cols-2">
+      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-2xl border border-white/10 bg-surface shadow-2xl md:h-[600px] md:grid-cols-2">
         {/* LEFT — sign in */}
         <section className="flex flex-col justify-center gap-8 px-8 py-14 sm:px-12">
           <Logo />
 
           <div className="space-y-2">
-            <h1 className="text-3xl font-bold text-ink">Welcome Back!</h1>
+            <h1 className="text-3xl">Welcome Back!</h1>
             <p className="text-sm text-muted">
               {next
                 ? "Sign in with Google to join the group you were invited to."

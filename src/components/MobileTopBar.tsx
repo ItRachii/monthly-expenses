@@ -24,7 +24,7 @@ export function MobileTopBar({
             <NotificationsIcon />
           </span>
           {unreadCount > 0 ? (
-            <span className="absolute right-1 top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-white">
+            <span className="absolute right-1 top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-primary px-1 text-2xs font-semibold text-white">
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           ) : null}

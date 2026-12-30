@@ -120,7 +120,7 @@ export function SplitShares({
                 : `${formatINR(-left)} over the total`}
         </span>
         {valid && left > SETTLE_EPS && blanks.length > 0 ? (
-          <button type="button" className="text-primary hover:underline" onClick={splitRest}>
+          <button type="button" className="link" onClick={splitRest}>
             Split the rest equally
           </button>
         ) : null}

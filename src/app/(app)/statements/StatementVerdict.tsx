@@ -22,7 +22,6 @@ export function StatementVerdict({
 }) {
   const r = review;
   const head = [
-    label,
     `${monthLabel(r.period).split(" ")[0]} statement`,
     r.dueDate ? `due ${shortDate(r.dueDate, { year: false, padDay: false })}` : null,
     r.totalDue !== null ? formatINR(r.totalDue) : null,
@@ -30,18 +29,21 @@ export function StatementVerdict({
   const words = budgetWords(r.budgetVerdict);
 
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium">{head.join(" · ")}</p>
+    <div className="space-y-3">
+      <div>
+        <h2 className="section-title">{label}</h2>
+        <p className="text-sm text-muted">{head.join(" · ")}</p>
+      </div>
       <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5 text-sm">
         <dt className="text-muted">Spent</dt>
         <dd className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           {r.rowsKept ? (
             <>
               <span className="tabular-nums">
-                {formatINR(r.spent)}
+                <span className="figure">{formatINR(r.spent)}</span>
                 {r.budget !== null ? <span className="text-muted"> of {formatINR(r.budget)}</span> : null}
                 {onEditBudget && r.budget !== null ? (
-                  <button type="button" className="ml-2 text-xs text-primary underline" onClick={onEditBudget}>
+                  <button type="button" className="ml-2 text-xs link" onClick={onEditBudget}>
                     Edit
                   </button>
                 ) : null}
@@ -49,7 +51,7 @@ export function StatementVerdict({
               {words ? (
                 <span className={`font-medium ${budgetTone(r.budgetVerdict)}`}>{words}</span>
               ) : onEditBudget ? (
-                <button type="button" className="text-xs text-primary underline" onClick={onEditBudget}>
+                <button type="button" className="text-xs link" onClick={onEditBudget}>
                   Set a budget
                 </button>
               ) : null}

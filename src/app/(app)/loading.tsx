@@ -5,11 +5,14 @@
 export default function Loading() {
   return (
     <div className="animate-pulse space-y-6">
-      <div className="h-8 w-48 rounded bg-ink/10" />
-      <div className="h-10 w-full max-w-xs rounded bg-ink/10" />
-      <div className="space-y-3">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="h-14 w-full rounded-lg bg-ink/10" />
+      <div className="h-8 w-48 rounded-lg bg-ink/10" />
+      {/* The shape most pages open with: two lead cards, then a grid of cards. */}
+      <div className="page-grid">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div key={i} className="col-span-full h-32 rounded-xl bg-ink/10 lg:col-span-6" />
+        ))}
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="col-span-full h-28 rounded-xl bg-ink/10 md:col-span-4" />
         ))}
       </div>
     </div>

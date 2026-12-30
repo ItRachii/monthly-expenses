@@ -24,16 +24,15 @@
   --c-surface: 23 26 52;
   --c-primary: 98 92 214;
   --c-primary-light: 176 172 240;
-  --c-accent: 222 150 110;
   --c-ink: 226 227 236;
   --c-muted: 150 154 184;
   --c-positive: 96 200 156;
   --c-negative: 236 136 136;
   --c-warning: 230 204 130;
-  /* The brand gradient: indigo into violet, so it stands off the dark
-     page. White text is 4.5:1 or more at both ends. */
+  /* The brand gradient: a deeper indigo into the accent itself, so it adds
+     depth but no second hue. White text is 4.5:1 or more at both ends. */
   --c-g-from: 62 60 180;
-  --c-g-to: 108 74 200;
+  --c-g-to: 98 92 214;
   --gradient-brand: linear-gradient(135deg, rgb(var(--c-g-from)), rgb(var(--c-g-to)));
   /* Chart categories (Charts.tsx): the Tide / Shell / Midnight / Sunset /
      Mist palette, plus Clay and Sea stepped from it. Tonal by design, so
@@ -55,15 +54,14 @@
   --c-surface: 255 255 255;
   --c-primary: 67 56 202;
   --c-primary-light: 55 48 163;
-  --c-accent: 176 80 30;
   --c-ink: 17 20 57;
   --c-muted: 86 90 122;
   --c-positive: 4 120 87;
   --c-negative: 185 28 28;
   --c-warning: 146 64 14;
-  /* The brand gradient: Dark blue into indigo violet. */
+  /* The brand gradient: Dark blue into the accent. */
   --c-g-from: 17 20 57;
-  --c-g-to: 88 70 224;
+  --c-g-to: 67 56 202;
   --gradient-brand: linear-gradient(135deg, rgb(var(--c-g-from)), rgb(var(--c-g-to)));
   --cat-1: #395159;
   --cat-2: #cba688;
@@ -103,7 +101,7 @@
     user-select: none;
   }
   h1 {
-    @apply text-2xl font-bold;
+    @apply text-2xl font-bold text-ink;
   }
   /* Disclosures: the browser's triangle sits on a line of its own above a
      block title. Swap it for a muted chevron beside the title that turns to
@@ -140,6 +138,43 @@
 }
 
 @layer components {
+  /* Layout. One grid everywhere: 4 columns on phones, 8 on tablets, 12 on
+     desktop, with a 16px gutter that opens to 24px. Children say how many
+     columns they take (col-span-full, md:col-span-4, lg:col-span-6). */
+  .page-grid {
+    @apply grid grid-cols-4 gap-4 md:grid-cols-8 lg:grid-cols-12 lg:gap-6;
+  }
+  /* The usual split: the page's subject, and what supports it. Below xl the
+     sidebar leaves too little room for two, so they stack. */
+  .page-main {
+    @apply col-span-full min-w-0 xl:col-span-8;
+  }
+  .page-aside {
+    @apply col-span-full min-w-0 xl:col-span-4;
+  }
+
+  /* Type roles, largest first: h1 is the page title (above). A page has one
+     .display at most: the number it exists to show. */
+  .display {
+    @apply text-3xl font-semibold tabular-nums sm:text-4xl;
+  }
+  .figure {
+    @apply text-2xl font-semibold tabular-nums;
+  }
+  .section-title {
+    @apply text-lg font-semibold text-ink;
+  }
+  .subsection-title {
+    @apply text-base font-semibold text-ink;
+  }
+  /* A small heading over a block inside a card. */
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-wide text-muted;
+  }
+  .link {
+    @apply text-primary-light underline decoration-primary-light/40 underline-offset-2 transition-colors hover:decoration-primary-light;
+  }
+
   .card {
     @apply rounded-xl border border-ink/10 bg-surface p-5;
   }
@@ -154,7 +189,7 @@
     @apply btn border border-ink/15 bg-ink/5 text-ink hover:bg-ink/10;
   }
   .btn-danger {
-    @apply btn border border-red-500/40 bg-red-500/10 text-negative hover:bg-red-500/20;
+    @apply btn border border-negative/40 bg-negative/10 text-negative hover:bg-negative/20;
   }
   /* Icon-only control: 36px hit area around a 20px stroke icon (Icons.tsx). */
   .icon-btn {
@@ -181,13 +216,10 @@
     @apply text-xs text-muted;
   }
   .metric-value {
-    @apply mt-1 text-xl font-bold text-ink;
+    @apply mt-1 text-xl font-semibold tabular-nums text-ink;
   }
   .metric-delta {
     @apply mt-0.5 text-xs text-muted;
-  }
-  .section-title {
-    @apply text-lg font-semibold text-ink;
   }
   .data-table {
     @apply w-full border-collapse text-left text-sm;
@@ -211,7 +243,7 @@
   /* Title-case headings, as sortable ones are buttons (which do not
      inherit text-transform) and must read the same as plain ones. */
   .list-table thead tr {
-    @apply bg-primary/[0.07] text-[13px] text-ink/80;
+    @apply bg-primary/[0.07] text-xs font-semibold text-muted;
   }
   .list-table tbody tr {
     @apply border-b border-ink/[0.06] transition-colors;
@@ -229,13 +261,13 @@
     @apply rounded-lg border px-4 py-3 text-sm;
   }
   .alert-success {
-    @apply alert border-green-500/30 bg-green-500/10 text-positive;
+    @apply alert border-positive/30 bg-positive/10 text-positive;
   }
   .alert-warning {
-    @apply alert border-amber-500/30 bg-amber-500/10 text-warning;
+    @apply alert border-warning/30 bg-warning/10 text-warning;
   }
   .alert-error {
-    @apply alert border-red-500/30 bg-red-500/10 text-negative;
+    @apply alert border-negative/30 bg-negative/10 text-negative;
   }
   .alert-info {
     @apply alert border-primary/30 bg-primary/10 text-primary-light;

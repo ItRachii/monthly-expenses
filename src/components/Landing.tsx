@@ -48,7 +48,7 @@ export function LandingNote({ children, onDismiss }: { children: React.ReactNode
 export function LandingPill({ children, tone = "primary", className = "" }: { children: React.ReactNode; tone?: "primary" | "negative"; className?: string }) {
   const colors = tone === "negative" ? "bg-negative/15 text-negative" : "bg-primary/20 text-primary-light";
   return (
-    <span className={`inline-block shrink-0 rounded-full px-1.5 py-px align-[1px] text-[10px] font-semibold uppercase tracking-wide ${colors} ${className}`}>
+    <span className={`inline-block shrink-0 rounded-full px-1.5 py-px align-[1px] text-2xs font-semibold uppercase tracking-wide ${colors} ${className}`}>
       {children}
     </span>
   );

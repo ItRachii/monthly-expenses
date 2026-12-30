@@ -36,7 +36,7 @@ function MonthLabels({ periods }: { periods: string[] }) {
   return (
     <>
       {periods.map((p, i) => (
-        <text key={p} x={s.mid(i)} y={H - 6} textAnchor="middle" fontSize={10} fill={MUTED}>
+        <text key={p} x={s.mid(i)} y={H - 6} textAnchor="middle" fontSize={11} fill={MUTED}>
           {shortMonth(p)}
         </text>
       ))}
@@ -135,7 +135,7 @@ export function LimitLine({ statements }: { statements: StatementReview[] }) {
       {[30, 50].map((g) => (
         <g key={g}>
           <line x1={PAD.left} x2={W - PAD.right} y1={y(g)} y2={y(g)} stroke={GRID} strokeDasharray="2 3" />
-          <text x={W - PAD.right} y={y(g) - 3} textAnchor="end" fontSize={9} fill={MUTED}>
+          <text x={W - PAD.right} y={y(g) - 3} textAnchor="end" fontSize={11} fill={MUTED}>
             {g}%
           </text>
         </g>

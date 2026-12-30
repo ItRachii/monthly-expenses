@@ -14,7 +14,7 @@
   inset: 0;
   background:
     radial-gradient(60% 55% at 15% 10%, rgb(var(--c-primary) / 0.45), transparent 70%),
-    radial-gradient(55% 50% at 90% 95%, rgb(var(--c-accent) / 0.28), transparent 70%),
+    radial-gradient(55% 50% at 90% 95%, rgb(var(--c-primary-light) / 0.16), transparent 70%),
     linear-gradient(160deg, rgb(var(--c-surface)), rgb(var(--c-background)));
 }
 .watermark {
@@ -90,7 +90,7 @@
   background: linear-gradient(145deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.04)), rgb(var(--c-surface));
 }
 .grad { background: linear-gradient(120deg, rgb(var(--c-primary)), rgb(var(--c-primary-light))); }
-.solid { background: linear-gradient(150deg, rgb(var(--c-accent)), color-mix(in srgb, rgb(var(--c-accent)) 72%, #1c1f26)); }
+.solid { background: linear-gradient(150deg, rgb(var(--c-g-from)), color-mix(in srgb, rgb(var(--c-g-from)) 72%, #1c1f26)); }
 .s0 { z-index: 3; transform: translateY(0) scale(1); }
 .s1 { z-index: 2; transform: translateY(13px) scale(0.93); filter: brightness(0.72); }
 .s2 { z-index: 1; transform: translateY(25px) scale(0.86); filter: brightness(0.5); }

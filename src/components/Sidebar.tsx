@@ -101,7 +101,7 @@ export function Sidebar({
           }`}
         >
           <h2
-            className={`mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-muted ${
+            className={`mb-1 px-3 eyebrow ${
               collapsed ? "md:hidden" : ""
             }`}
           >
