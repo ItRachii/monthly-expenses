@@ -11,6 +11,7 @@ import { ownEmail } from "@/lib/users";
 import { IncomeSection } from "./IncomeSection";
 import { getIncomeHistory, getIncomeItems } from "@/lib/income";
 import { monthKey } from "@/lib/format";
+import { InfoTip } from "@/components/InfoTip";
 
 export default async function ProfilePage() {
   const user = await requireUser();
@@ -48,9 +49,9 @@ export default async function ProfilePage() {
         {/* Settings: beside what you came to edit, below it on phones. */}
         <div className="page-aside space-y-6">
           <section className="card space-y-4">
-            <div className="space-y-1">
+            <div className="flex items-center gap-1">
               <h2 className="section-title">Appearance</h2>
-              <p className="text-sm text-muted">Saved on this device. System follows your phone or computer.</p>
+              <InfoTip label="appearance">Saved on this device. System follows your phone or computer.</InfoTip>
             </div>
             <ThemeSelect />
           </section>

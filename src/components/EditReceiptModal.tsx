@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { XIcon } from "@/components/Icons";
 import { Modal } from "@/components/Modal";
 import { updateReceiptAction } from "@/lib/actions/receipts";
+import { InfoTip } from "@/components/InfoTip";
 
 /**
  * Renames a scanned receipt and sets one date for it and all its items. The
@@ -80,12 +81,17 @@ export function EditReceiptModal({
           <input id={`${uid}-merchant`} ref={first} className="input" maxLength={80} value={merchant} onChange={(e) => setMerchant(e.target.value)} />
         </div>
         <div>
-          <label htmlFor={`${uid}-date`} className="label">
-            Date
-          </label>
+          <div className="mb-1 flex items-center gap-1">
+            <label htmlFor={`${uid}-date`} className="label mb-0">
+              Date
+            </label>
+            <InfoTip label="the receipt's date">
+              Edit an item to change its amount, category or who paid.
+            </InfoTip>
+          </div>
           <input id={`${uid}-date`} type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
           <p className="mt-1 text-xs text-muted">
-            Sets the date of all {itemCount} item{itemCount === 1 ? "" : "s"}. Edit an item to change its amount, category or who paid.
+            Sets the date of all {itemCount} item{itemCount === 1 ? "" : "s"}.
           </p>
         </div>
         {error ? (

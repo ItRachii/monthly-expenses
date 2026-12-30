@@ -17,6 +17,7 @@ import { CreditCardIcon, DownloadIcon } from "@/components/Icons";
 import { MonthPicker } from "@/components/MonthPicker";
 import { formatINR, monthLabel } from "@/lib/format";
 import { tableDate } from "@/components/table/Table";
+import { InfoTip } from "@/components/InfoTip";
 
 const ALL = "all";
 const money = (n: number | null) => (n === null ? "n/a" : formatINR(n));
@@ -193,7 +194,10 @@ function StatementBlock({ cardId, statement: s, counts: c, verdict }: { cardId: 
       </summary>
       <div className="space-y-3 border-t border-ink/10 px-3 py-3">
         {s.figuresMissing ? (
-          <p className="text-xs text-muted">This file carried no dues, limits or due date. ICICI&rsquo;s CSV export leaves them out; the PDF statement has them.</p>
+          <div className="flex items-center gap-1 text-xs text-muted">
+            <p>This file carried no dues, limits or due date.</p>
+            <InfoTip label="the missing figures">ICICI&rsquo;s CSV export leaves them out; the PDF statement has them.</InfoTip>
+          </div>
         ) : (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
             {figures.map(([k, v]) => (

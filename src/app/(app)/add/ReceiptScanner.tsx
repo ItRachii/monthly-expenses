@@ -15,6 +15,7 @@ import { trackScanAction } from "@/lib/actions/scanTracking";
 import { CategorySelect } from "@/components/CategorySelect";
 import { SPLIT_CUSTOM, SPLIT_EQUAL } from "@/lib/constants";
 import { formatINR, localISO, todayISO } from "@/lib/format";
+import { InfoTip } from "@/components/InfoTip";
 
 /** What seems to be missing from the order's screenshots, with a way to add them. */
 function MissingParts({ stitched, onAdd }: { stitched: Stitched & { complete: Completeness }; onAdd: (e: React.ChangeEvent<HTMLInputElement>) => void }) {
@@ -512,11 +513,14 @@ export function ReceiptScanner({
           </button>
         </div>
       )}
-      <p className="text-xs text-muted">
-        {embedded
-          ? "Add one or more screenshots of the same order. They are sent encrypted to the Ledger scanner, read, and not stored. Then tick the items to add: each becomes an expense, grouped under this order."
-          : "The image is sent encrypted to the Ledger scanner, read, and not stored. Review everything before saving; line items are added as individual expenses grouped under this receipt."}
-      </p>
+      <div className="flex items-center gap-1 text-xs text-muted">
+        <p>{embedded ? "Screenshots are read, never stored." : "Images are read, never stored."}</p>
+        <InfoTip label="scanning">
+          {embedded
+            ? "Add one or more screenshots of the same order, in any order. They are sent encrypted to the Ledger scanner, read, and not stored. Then tick the items to add: each becomes an expense, grouped under this order."
+            : "The image is sent encrypted to the Ledger scanner, read, and not stored. Review everything before saving; line items are added as individual expenses grouped under this receipt."}
+        </InfoTip>
+      </div>
 
       {error ? <div className="alert-error">{error}</div> : null}
 
@@ -558,7 +562,7 @@ export function ReceiptScanner({
             accept="image/*"
             multiple
             action="to add receipt images"
-            hint={embedded ? "JPG, PNG or WebP. A long order can be several screenshots, in any order." : "JPG, PNG or WebP. Several at once."}
+            hint="JPG, PNG or WebP. Several at once."
             onFiles={addImages}
             onReject={(fs) => setError(`${fs.length === 1 ? `${fs[0].name} is` : `${fs.length} files are`} not an image.`)}
           />
@@ -852,9 +856,9 @@ export function ReceiptScanner({
 
           {bill && check ? (
             <div className="space-y-3 rounded-lg border border-ink/10 p-3">
-              <div>
+              <div className="flex items-center gap-1">
                 <div className="text-sm font-semibold">Bill summary</div>
-                <p className="text-xs text-muted">Charges on top of the items, as on the bill. A discount is a negative amount.</p>
+                <InfoTip label="the bill summary">Charges on top of the items, as on the bill. A discount is a negative amount.</InfoTip>
               </div>
               {bill.charges.map((c, i) => (
                 <div key={i} className="flex items-center gap-2">

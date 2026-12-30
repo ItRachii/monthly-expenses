@@ -9,6 +9,7 @@ import type { DuplicateView } from "@/lib/statementDuplicates";
 import { Modal } from "@/components/Modal";
 import { findCategory, formatCategory } from "@/lib/constants";
 import { formatINR, shortDate } from "@/lib/format";
+import { InfoTip } from "@/components/InfoTip";
 
 const dayLabel = (iso: string) => shortDate(iso, { year: false });
 
@@ -251,13 +252,15 @@ export function DuplicatesDialog({
         data-duplicates
       >
         <div className="space-y-1">
-          <h2 id="dups-title" className="section-title">
-            {items.length === 1 ? "1 row may already be on record" : `${items.length} rows may already be on record`}
-          </h2>
-          <p id="dups-text" className="text-sm text-muted">
-            <strong className="text-ink">Link to it</strong> ties the row to the expense on record and changes nothing on that expense.{" "}
-            <strong className="text-ink">Add anyway</strong> adds it to {destination} as a new expense. A row you leave stays Not added.
-          </p>
+          <div className="flex items-center gap-1">
+            <h2 id="dups-title" className="section-title">
+              {items.length === 1 ? "1 row may already be on record" : `${items.length} rows may already be on record`}
+            </h2>
+            <InfoTip label="these choices" id="dups-text">
+              <strong>Link to it</strong> ties the row to the expense on record and changes nothing on that expense.{" "}
+              <strong>Add anyway</strong> adds it to {destination} as a new expense. A row you leave stays Not added.
+            </InfoTip>
+          </div>
         </div>
 
         <ul className="-mx-1 shrink-0 divide-y divide-ink/[0.06] rounded-xl border border-ink/10 sm:min-h-0 sm:flex-1 sm:shrink sm:overflow-y-auto">

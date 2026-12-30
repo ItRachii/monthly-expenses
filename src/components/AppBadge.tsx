@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { InfoTip } from "@/components/InfoTip";
 
 // The Badging API: a number on the installed app's home-screen icon.
 // Android Chrome shows it for the installed app; iOS (16.4+) only for an app
@@ -234,16 +235,20 @@ export function PushToggle({ vapidKey }: { vapidKey: string | null }) {
         ? "This browser can't receive notifications. On iPhone, add the app to your Home Screen first."
         : state === "unavailable"
           ? "Notifications aren't set up on this server."
-          : "When someone in your groups adds, edits or settles an expense. Applies to this device only.";
+          : null;
 
   return (
     <section className="card space-y-2">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 id="push-toggle-label" className="section-title">
-            Push notifications
-          </h2>
-          <p className="text-sm text-muted">{note}</p>
+          <div className="flex items-center gap-1">
+            <h2 id="push-toggle-label" className="section-title">
+              Push notifications
+            </h2>
+            <InfoTip label="push notifications">When someone in your groups adds, edits or settles an expense. Applies to this device only.</InfoTip>
+          </div>
+          {/* Why it cannot be switched on: shown, not tucked behind the icon. */}
+          {note ? <p className="text-sm text-muted">{note}</p> : null}
         </div>
         <button
           type="button"

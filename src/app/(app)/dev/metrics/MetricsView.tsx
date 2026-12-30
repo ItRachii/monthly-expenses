@@ -5,6 +5,7 @@ import { formatINR } from "@/lib/format";
 import type { ScanMetrics } from "@/lib/metrics/scanMath";
 import { ActiveUsersChart, CountBars, ExpenseSourcesChart } from "./MetricsCharts";
 import { ScanSections } from "./ScanSections";
+import { InfoTip } from "@/components/InfoTip";
 
 // The metrics page's content, given the loaded numbers (page.tsx loads them).
 
@@ -48,11 +49,15 @@ function Tile({ label, value, children }: { label: string; value: string; childr
   );
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+/** note: one line under the title. info: a longer explanation, behind an icon. */
+function Section({ title, note, info, children }: { title: string; note?: string; info?: string; children: React.ReactNode }) {
   return (
     <section className="card space-y-3">
       <div>
-        <h2 className="section-title">{title}</h2>
+        <div className="flex items-center gap-1">
+          <h2 className="section-title">{title}</h2>
+          {info ? <InfoTip label={title}>{info}</InfoTip> : null}
+        </div>
         {note ? <p className="mt-1 text-xs text-muted">{note}</p> : null}
       </div>
       {children}
@@ -70,8 +75,12 @@ export function MetricsView({ m, scan }: { m: Metrics; scan: ScanMetrics | null 
       <div className="space-y-1">
         <h1>Product metrics</h1>
         <p className="text-sm text-muted">
-          As of {dayLabel(m.today)} (India time). Active means opened the app or did something in it.{" "}
-          {m.includesDevelopers ? "Includes developers' own use." : "Developers' own use is left out."}{" "}
+          As of {dayLabel(m.today)}{" "}
+          <InfoTip label="these numbers">
+            Days are in India time. Active means opened the app or did something in it.{" "}
+            {m.includesDevelopers ? "Includes developers' own use." : "Developers' own use is left out."}
+          </InfoTip>
+          {" · "}
           <Link href={m.includesDevelopers ? "/dev/metrics" : "/dev/metrics?dev=1"} className="link">
             {m.includesDevelopers ? "Leave developers out" : "Include developers"}
           </Link>
@@ -122,15 +131,16 @@ export function MetricsView({ m, scan }: { m: Metrics; scan: ScanMetrics | null 
           <CountBars data={u.newUsers.weekly.map((w) => ({ at: w.week, count: w.count }))} label="new users" period="week" />
         </Section>
 
-        <Section title="Activation" note="New users of 8 to 37 days ago who did something (not just looked) in their first 7 days.">
+        <Section title="Activation" info="New users of 8 to 37 days ago who did something (not just looked) in their first 7 days.">
           <div className="metric-value text-3xl">{u.activation.users ? pct(u.activation.activated / u.activation.users) : "n/a"}</div>
           <div className="text-sm text-muted">
-            {u.activation.activated} of {u.activation.users} new users. The rest signed up and only looked: they are the ones onboarding is losing.
+            {u.activation.activated} of {u.activation.users} new users{" "}
+            <InfoTip label="the rest">The rest signed up and only looked: they are the ones onboarding is losing.</InfoTip>
           </div>
         </Section>
       </div>
 
-      <Section title="What active users do" note="Share of the last 30 days' active users who did each at least once.">
+      <Section title="What active users do" info="Share of the last 30 days' active users who did each at least once.">
         <ul className="space-y-2">
           {u.adoption.map((a) => {
             const share = u.mau.value ? a.users / u.mau.value : 0;
@@ -153,7 +163,7 @@ export function MetricsView({ m, scan }: { m: Metrics; scan: ScanMetrics | null 
 
       <Section
         title="Retention by sign-up week"
-        note="Each row is the people first seen that week; each column the share of them active N weeks later. Read down a column to see if newer users stick better."
+        info="Each row is the people first seen that week; each column the share of them active N weeks later. Read down a column to see if newer users stick better."
       >
         <div className="overflow-x-auto">
           <table className="data-table">
@@ -186,7 +196,7 @@ export function MetricsView({ m, scan }: { m: Metrics; scan: ScanMetrics | null 
         </div>
       </Section>
 
-      <Section title="Groups" note="Groups are how Ledger spreads: one person invites the people they share costs with.">
+      <Section title="Groups" info="Groups are how Ledger spreads: one person invites the people they share costs with.">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Tile label="Groups" value={String(g.total)}>
             <div className="metric-delta">{g.shared} shared (2+ members)</div>
@@ -207,7 +217,7 @@ export function MetricsView({ m, scan }: { m: Metrics; scan: ScanMetrics | null 
         <CountBars data={g.createdMonthly.map((x) => ({ at: x.month, count: x.count }))} label="new groups" period="month" />
       </Section>
 
-      <Section title="Expenses added per week" note="Where expenses come from shows which features carry the work.">
+      <Section title="Expenses added per week" info="Where expenses come from shows which features carry the work.">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <Tile label="Amount added, last 30 days" value={formatINR(m.amountAdded.value)}>
             <Change w={m.amountAdded} period="30 days" money />

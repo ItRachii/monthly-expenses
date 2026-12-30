@@ -201,6 +201,17 @@
       @apply -m-1 h-11 w-11;
     }
   }
+  /* The "i" beside a title or label (InfoTip): small, with a 44px target for
+     fingers that takes no room. Negative margins keep the line's height. */
+  .info-tip {
+    @apply relative -my-1 inline-grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-full align-middle text-muted outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/70 aria-expanded:text-primary-light;
+  }
+  @media (pointer: coarse) {
+    .info-tip::after {
+      content: "";
+      @apply absolute -inset-2.5;
+    }
+  }
   .input,
   .select,
   .textarea {

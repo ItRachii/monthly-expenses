@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setDueRemindersAction } from "@/lib/actions/profile";
+import { InfoTip } from "@/components/InfoTip";
 
 /**
  * The account's switch for card due-date reminders. Off silences both the
@@ -25,11 +26,11 @@ export function DueRemindersToggle({ initial }: { initial: boolean }) {
   return (
     <section className="card space-y-2">
       <div className="flex items-center justify-between gap-4">
-        <div>
+        <div className="flex items-center gap-1">
           <h2 id="due-reminders-label" className="section-title">
             Card due reminders
           </h2>
-          <p className="text-sm text-muted">A reminder three days before a card bill is due.</p>
+          <InfoTip label="card due reminders">A reminder three days before a card bill is due.</InfoTip>
         </div>
         <button
           type="button"

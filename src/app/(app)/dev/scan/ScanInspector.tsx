@@ -10,6 +10,7 @@ import { billRows, orderRows, settleOrder, type BillReading, type RowPart } from
 import { readOrder, readOrderShots, readReceiptShots, type Completeness } from "@/lib/receipt/readOrder";
 import type { ShotRow, Stitched } from "@/lib/receipt/stitch";
 import { formatINR } from "@/lib/format";
+import { InfoTip } from "@/components/InfoTip";
 
 interface Health {
   available: boolean;
@@ -249,13 +250,18 @@ export function ScanInspector() {
       </div>
 
       <div className="card space-y-3">
-        <h2 className="section-title">2. Images</h2>
+        <div className="flex items-center gap-1">
+          <h2 className="section-title">2. Images</h2>
+          <InfoTip label="how images are read">
+            Exactly as Add Expense does it: each image is re-encoded as JPEG first, and choosing an app reads them as order screenshots.
+          </InfoTip>
+        </div>
         <FileDropzone
           label="Choose receipt images or order screenshots"
           accept="image/*"
           multiple
           action="to inspect"
-          hint="One or several, in any order, as in Add Expense. Each is re-encoded as JPEG first, exactly like Add Expense does."
+          hint="One or several, in any order."
           onFiles={(fs) => {
             setFiles(fs);
             setRuns([]);
@@ -273,7 +279,6 @@ export function ScanInspector() {
               </option>
             ))}
           </select>
-          <span className="block text-xs text-muted">An app reads the images as order screenshots, exactly like Add Expense.</span>
         </label>
         <button type="button" className="btn-primary w-full" disabled={files.length === 0 || busy !== null} onClick={() => void scan()}>
           {busy ? `Scanning ${busy.file} of ${busy.files}…` : `Scan ${files.length || ""} image${files.length === 1 ? "" : "s"}`}
@@ -438,13 +443,15 @@ function StitchSection({ stitched, complete, runs }: { stitched: Stitched; compl
   const label = (i: number) => `Image ${i + 1}`;
   return (
     <div className="card space-y-3" data-stitch>
-      <h2 className="section-title">8. Putting the screenshots together</h2>
-      <p className="text-sm text-muted">
-        As Add Expense does it. The status bar and the header and footer every screenshot repeats are kept once. Screenshots
-        are joined where they share rows (kept once, the fuller copy when an edge row is cut), or where the row cut at the
-        bottom of one is the first of the next; the rest are placed by which holds the top of the order and which the bill
-        total, then by when they were taken.
-      </p>
+      <div className="flex items-center gap-1">
+        <h2 className="section-title">8. Putting the screenshots together</h2>
+        <InfoTip label="joining screenshots">
+          As Add Expense does it. The status bar and the header and footer every screenshot repeats are kept once. Screenshots
+          are joined where they share rows (kept once, the fuller copy when an edge row is cut), or where the row cut at the
+          bottom of one is the first of the next; the rest are placed by which holds the top of the order and which the bill
+          total, then by when they were taken.
+        </InfoTip>
+      </div>
       {runs.length > 1 ? (
         <>
           <div className="text-sm">
@@ -509,15 +516,27 @@ function StitchSection({ stitched, complete, runs }: { stitched: Stitched; compl
 function StruckSection({ sv }: { sv: ReturnType<typeof strikeView> }) {
   return (
       <div className="card space-y-2">
-        <h2 className="section-title">7. Struck-out prices</h2>
+        <div className="flex items-center gap-1">
+          <h2 className="section-title">7. Struck-out prices</h2>
+          <InfoTip label="struck-out prices">
+            {sv.fromImage ? (
+              <>
+                Found by the scanner in the image: a thin line across the middle of a price, longer than any character and
+                crossing the gaps between them. OCR can&apos;t see the line, so it mangles struck prices (&quot;Z175&quot;) or runs them
+                into the price paid (&quot;30日297&quot;). Each such piece is split at the line, the struck part is left out and the
+                rest is read again on its own.
+              </>
+            ) : (
+              <>
+                This scanner doesn&apos;t look for strike lines (rebuild it to get that), so they are guessed from the layout: a
+                price piece just under the price paid (same column, touching, no larger), or two prices run into one number.
+              </>
+            )}
+          </InfoTip>
+        </div>
+        <p className="text-sm text-muted">{sv.fromImage ? "Found by the scanner in the image." : "Guessed from the layout: rebuild the scanner to find them."}</p>
         {sv.fromImage ? (
           <>
-            <p className="text-sm text-muted">
-              Found by the scanner in the image: a thin line across the middle of a price, longer than any character and
-              crossing the gaps between them. OCR can&apos;t see the line, so it mangles struck prices (&quot;Z175&quot;) or runs them
-              into the price paid (&quot;30日297&quot;). Each such piece is split at the line, the struck part is left out and the
-              rest is read again on its own.
-            </p>
             {sv.split.size === 0 ? (
               <div className="text-sm text-muted">None on this screenshot.</div>
             ) : (
@@ -539,10 +558,6 @@ function StruckSection({ sv }: { sv: ReturnType<typeof strikeView> }) {
           </>
         ) : (
           <>
-            <p className="text-sm text-muted">
-              This scanner doesn&apos;t look for strike lines (rebuild it to get that), so they are guessed from the layout: a
-              price piece just under the price paid (same column, touching, no larger), or two prices run into one number.
-            </p>
             {sv.struck.size === 0 && sv.merged.length === 0 ? (
               <div className="text-sm text-muted">None on this screenshot.</div>
             ) : (
@@ -706,13 +721,15 @@ function PersonalDetails({ run }: { run: Run }) {
   const pieces = (run.result.cells?.length ? run.result.cells : run.result.items).filter((p) => p.pii || p.ref);
   return (
     <div className="card space-y-2">
-      <h2 className="section-title">5. Personal details</h2>
-      <p className="text-sm text-muted">
-        Left out of everything the app reads, so they are never parsed, shown or saved; masked here. A 10-digit number is a
-        phone only when nothing marks it as an order or reference number: a label beside it (&quot;Order ID&quot;,
-        &quot;Invoice no.&quot;) or letters and hyphens glued to it (&quot;ORD…&quot;, &quot;BNN-…&quot;). Addresses need two signs
-        (a place word, a city or state, a PIN code, a comma list), or one beside an address label or another address line.
-      </p>
+      <div className="flex items-center gap-1">
+        <h2 className="section-title">5. Personal details</h2>
+        <InfoTip label="personal details">
+          Left out of everything the app reads, so they are never parsed, shown or saved; masked here. A 10-digit number is a
+          phone only when nothing marks it as an order or reference number: a label beside it (&quot;Order ID&quot;,
+          &quot;Invoice no.&quot;) or letters and hyphens glued to it (&quot;ORD…&quot;, &quot;BNN-…&quot;). Addresses need two signs
+          (a place word, a city or state, a PIN code, a comma list), or one beside an address label or another address line.
+        </InfoTip>
+      </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {Object.values(TAG_STYLE).map((t) => (
           <span key={t.label} className={t.text}>

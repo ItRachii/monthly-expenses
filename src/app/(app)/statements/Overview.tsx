@@ -10,6 +10,7 @@ import { isMoneyInput } from "@/components/IncomePrompt";
 import { CategoryDonut, buildPalette } from "@/components/charts/Charts";
 import { StatementVerdict } from "./StatementVerdict";
 import { EmiBars, LimitLine, SpendBars } from "./OverviewCharts";
+import { InfoTip } from "@/components/InfoTip";
 
 const chip = (on: boolean) => `chip-btn ${on ? "border-primary/40 bg-primary/10" : ""}`;
 
@@ -163,11 +164,10 @@ function CardBlock({ card, wide }: { card: CardReview; /** The only card shown: 
               Cancel
             </button>
           </div>
-          <p className="text-xs text-muted">
-            {latest.budget === null
-              ? "Applies to every statement of this card."
-              : "Applies from this statement on. Earlier statements keep their budget."}
-          </p>
+          <div className="flex items-center gap-1 text-xs text-muted">
+            <p>{latest.budget === null ? "Applies to every statement of this card." : "Applies from this statement on."}</p>
+            {latest.budget === null ? null : <InfoTip label="changing the budget">Earlier statements keep the budget they had.</InfoTip>}
+          </div>
           {error ? <div className="alert-error">{error}</div> : null}
         </form>
       ) : null}

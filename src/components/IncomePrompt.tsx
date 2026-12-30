@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { XIcon } from "@/components/Icons";
 import { Modal } from "@/components/Modal";
 import { dismissIncomePromptAction, saveIncomeAction } from "@/lib/actions/income";
+import { InfoTip } from "@/components/InfoTip";
 
 /** Digits with an optional decimal point and up to two decimals. */
 export function isMoneyInput(v: string): boolean {
@@ -66,13 +67,13 @@ export function IncomeDialog({
       <form onSubmit={save} className="modal-pop card w-full space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 id="income-title" className="section-title">
-              What is your monthly income?
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              Your fixed take-home pay. We use it to show what you save each month after personal
-              spending and your share in groups.
-            </p>
+            <div className="flex items-center gap-1">
+              <h2 id="income-title" className="section-title">
+                What is your monthly income?
+              </h2>
+              <InfoTip label="why we ask">We use it to show what you save each month after personal spending and your share in groups.</InfoTip>
+            </div>
+            <p className="mt-1 text-sm text-muted">Your fixed take-home pay.</p>
           </div>
           {!popup ? (
             <button type="button" className="icon-btn shrink-0" onClick={onClose} aria-label="Close">

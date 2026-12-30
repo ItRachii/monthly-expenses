@@ -21,6 +21,7 @@ import type { DeletedExpense, NotificationFocus } from "@/lib/notifications";
 import { landingFor, placeGhosts, type Landing } from "@/lib/landing";
 import { entryValue, groupReceipts, type ReceiptGroup } from "@/lib/receiptGroups";
 import { LandingNote, LandingPill, landedNotifications, useLandingScroll } from "@/components/Landing";
+import { InfoTip } from "@/components/InfoTip";
 
 interface Opt {
   value: string;
@@ -556,9 +557,10 @@ export function ExpenseFeed({
 
         {/* Phones: compact rows; a long press opens edit and delete. */}
         <div className="space-y-2 md:hidden">
-          <p className="text-xs text-muted">
-            Press and hold an expense to edit or delete it.{placed.some((p) => p.row?.group) ? " Tap a receipt to see its items." : ""}
-          </p>
+          <div className="flex items-center gap-1 text-xs text-muted">
+            <p>Press and hold an expense to edit or delete it.</p>
+            {placed.some((p) => p.row?.group) ? <InfoTip label="receipts">Tap a receipt to see its items.</InfoTip> : null}
+          </div>
           <div className="card divide-y divide-ink/5 p-0">
             {placed.map(({ row: entry, ghost }, i) => {
               if (ghost) return <GhostRow key={`ghost-${i}`} ghost={ghost} />;
