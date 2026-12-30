@@ -150,7 +150,7 @@ export function Dropdown({
                   onClick={() => pick(o)}
                 >
                   <span className="min-w-0 truncate">{o.label}</span>
-                  {o.value === value ? <CheckIcon className="h-4 w-4 shrink-0 text-primary" /> : null}
+                  {o.value === value ? <CheckIcon className="h-4 w-4 shrink-0 text-primary-light" /> : null}
                 </li>
               ))}
             </ul>,

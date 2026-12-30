@@ -207,7 +207,7 @@ function StatementBlock({ cardId, statement: s, counts: c, verdict }: { cardId: 
 
         {/* What became of its rows, on Spends. */}
         <div className="space-y-1 text-sm" data-statement-rows>
-          <Link href={`/statements?statement=${s.id}`} className="font-medium text-primary hover:underline">
+          <Link href={`/statements?statement=${s.id}`} className="font-medium link">
             {c ? statementCountsText(c) : "No rows saved"}
           </Link>
           {!c ? (

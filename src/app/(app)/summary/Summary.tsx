@@ -139,7 +139,7 @@ export function Summary({
     v === SPLIT_EQUAL ? "Equal Split" : v === SPLIT_CUSTOM ? "Unequal split" : <PersonAvatar id={v} />;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="section-title">Overview</h2>
         <MonthPicker
@@ -155,8 +155,8 @@ export function Summary({
 
       {/* Quick summary cards: two per row even on phones, so the charts are
           not four full screens down. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatCard title="Total spent" tone="spend" {...series()} />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 lg:gap-6">
+        <StatCard lead title="Total spent" tone="spend" {...series()} />
         {isPersonal ? (
           <>
             <StatCard
@@ -192,7 +192,7 @@ export function Summary({
                     {...finSeries((m) => fin(m)?.savingsPct)}
                   />
                 ) : finance.incomeSet ? null : (
-                  <Link href="/profile" className="card col-span-2 flex items-center text-sm text-primary hover:underline lg:col-span-1">
+                  <Link href="/profile" className="card col-span-2 flex items-center text-sm link lg:col-span-1">
                     Add your monthly income to see savings
                   </Link>
                 )}
@@ -218,7 +218,7 @@ export function Summary({
         <>
           {/* All charts at once: trend full width, then donut + bars. */}
           <MonthlyTrend rows={rows} palette={palette} />
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-4 lg:gap-6 lg:grid-cols-2">
             <CategoryDonut
               rows={monthRows}
               palette={palette}

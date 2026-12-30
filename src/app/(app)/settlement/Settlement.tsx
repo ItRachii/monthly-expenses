@@ -224,7 +224,7 @@ export function Settlement({
             Everyone is <strong>fully settled</strong>: {formatINR(owedTotal)} recovered
             across {payments.length} payment{payments.length === 1 ? "" : "s"}.
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-3 lg:gap-6">
             <Metric label="Amount Owed" value={formatINR(owedTotal)} />
             <Metric label="Paid back" value={formatINR(paidTotal)} />
             <Metric label="Payments" value={String(payments.length)} />
@@ -232,12 +232,12 @@ export function Settlement({
         </div>
       ) : (
         <div className="space-y-4">
-          <p className="text-sm">
-            <strong>Total spent:</strong> {formatINR(total)}
-          </p>
+          <div className="grid grid-cols-2 gap-4 lg:gap-6">
+            <Metric label="Total spent" value={formatINR(total)} />
+            {nMembers ? <Metric label="Equal share per member" value={formatINR(total / nMembers)} /> : null}
+          </div>
           {nMembers ? (
             <>
-              <p className="text-sm text-muted">Equal share per member: {formatINR(total / nMembers)}</p>
               {(() => {
                 // Status reflects settlement payments already made, so a
                 // part-paid debt shows only what is still to be recovered.
@@ -415,7 +415,7 @@ export function Settlement({
       )}
 
       {/* History */}
-      <div className="space-y-2">
+      <div className="space-y-4">
         <h2 className="section-title">Settlement History</h2>
         {landing ? (
           <LandingNote onDismiss={() => setLanding(null)}>

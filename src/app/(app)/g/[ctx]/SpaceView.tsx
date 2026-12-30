@@ -108,15 +108,18 @@ export function SpaceView({
 
   return (
     <PeopleProvider names={nameMap} images={imageMap}>
-      <div className="space-y-5">
+      <div className="space-y-6">
         {/* Hero */}
-        <div className="space-y-3">
+        <div className="space-y-4">
           {/* One row: back, name, settings. */}
           <div className="flex items-center gap-2">
             <Link href="/" aria-label="Back to home" className="icon-btn -ml-2">
               <ArrowLeftIcon />
             </Link>
-            <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold">{name}</h1>
+            <h1 className="min-w-0 flex-1 truncate">{name}</h1>
+            <AddExpenseButton ctx={ctx} lock className="btn-primary max-md:hidden">
+              + Add expense
+            </AddExpenseButton>
             {settings ? (
               <button
                 type="button"
@@ -139,7 +142,7 @@ export function SpaceView({
                 aria-expanded={linesOpen}
                 onClick={() => setLinesOpen((v) => !v)}
               >
-                <BalanceHeadline net={heroNet} />
+                <BalanceHeadline net={heroNet} size="hero" />
                 {heroLines.length > 0 ? (
                   <ChevronDownIcon
                     className={`h-4 w-4 text-muted transition-transform ${
@@ -154,8 +157,9 @@ export function SpaceView({
 
           {finance ? <FinanceCard f={financeFor(finance, rows, finance.currentMonth)} incomeSet={finance.incomeSet} /> : null}
 
-          <div>
-            <AddExpenseButton ctx={ctx} lock className="btn-primary px-3 py-1.5 text-sm">
+          {/* Phones: below the figures, full width. Desktop has it beside the name. */}
+          <div className="md:hidden">
+            <AddExpenseButton ctx={ctx} lock className="btn-primary w-full">
               + Add expense
             </AddExpenseButton>
           </div>

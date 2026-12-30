@@ -12,15 +12,17 @@ function GroupCard({ g }: { g: GroupBalance }) {
   return (
     <Link
       href={`/g/${encodeURIComponent(g.id)}`}
-      className="card block transition hover:border-ink/20 hover:bg-ink/5"
+      className="card col-span-full block min-w-0 transition hover:border-ink/20 hover:bg-ink/5 md:col-span-4"
     >
-      <div className="truncate text-lg font-semibold">{g.name}</div>
+      <div className="truncate subsection-title">{g.name}</div>
       <div className="mt-2">
         <BalanceHeadline net={g.settled ? 0 : g.net} />
       </div>
-      <div className="mt-2">
-        <BalanceLines lines={g.lines} />
-      </div>
+      {g.lines.length > 0 ? (
+        <div className="mt-3">
+          <BalanceLines lines={g.lines} />
+        </div>
+      ) : null}
     </Link>
   );
 }
@@ -31,11 +33,19 @@ export function HomeGroups({ groups }: { groups: GroupBalance[] }) {
   const settled = groups.filter((g) => g.settled);
 
   return (
-    <div className="space-y-3">
-      {active.map((g) => (
-        <GroupCard key={g.id} g={g} />
-      ))}
-      {showSettled ? settled.map((g) => <GroupCard key={g.id} g={g} />) : null}
+    <section className="space-y-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="section-title">Groups</h2>
+        <Link href="/groups" className="link text-sm">
+          All groups
+        </Link>
+      </div>
+      <div className="page-grid empty:hidden">
+        {active.map((g) => (
+          <GroupCard key={g.id} g={g} />
+        ))}
+        {showSettled ? settled.map((g) => <GroupCard key={g.id} g={g} />) : null}
+      </div>
       {settled.length > 0 ? (
         <button
           type="button"
@@ -50,12 +60,12 @@ export function HomeGroups({ groups }: { groups: GroupBalance[] }) {
       {groups.length === 0 ? (
         <div className="alert-info">
           You&apos;re not in any groups yet.{" "}
-          <Link href="/groups" className="underline">
+          <Link href="/groups" className="link">
             Create one
           </Link>{" "}
           to split expenses with others.
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }

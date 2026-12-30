@@ -80,7 +80,7 @@ export function ScanSections({ scan }: { scan: ScanMetrics | null }) {
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold">Scanner usage</h2>
+        <h2 className="section-title">Scanner usage</h2>
         <p className="text-sm text-muted">
           Receipts and order screenshots, {win}. An attempt runs from opening the scanner to saving or leaving. Counts and fixed codes only:
           no images, text, amounts or names are recorded.
@@ -95,7 +95,7 @@ export function ScanSections({ scan }: { scan: ScanMetrics | null }) {
       ) : null}
 
       <Section title="1. Who uses it">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <Tile label="Users today" value={String(s.usage.today)} />
           <Tile label="Users, last 7 days" value={String(s.usage.week)} />
           <Tile label={`Users, ${win}`} value={String(s.usage.month)}>
@@ -124,7 +124,7 @@ export function ScanSections({ scan }: { scan: ScanMetrics | null }) {
       </Section>
 
       <Section title="2. How often it was down" note="Asked each time the scanner is opened. The laptop being off and the tunnel dropping look the same from here.">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Tile label="Down when opened" value={String(s.availability.down)}>
             <div className="metric-delta">of {s.availability.checks} checks</div>
           </Tile>
@@ -154,7 +154,7 @@ export function ScanSections({ scan }: { scan: ScanMetrics | null }) {
       </Section>
 
       <Section title="3. From image to expense in one go">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <Tile label="Saved end to end" value={pct(s.endToEnd.rate)}>
             <div className="metric-delta">{s.endToEnd.saved} of {s.attempts} attempts</div>
           </Tile>
@@ -223,7 +223,7 @@ export function ScanSections({ scan }: { scan: ScanMetrics | null }) {
       </Section>
 
       <Section title="Quality" note="How much people fix after the scan, and how long it takes.">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <Tile label="Items edited per saved attempt" value={one(s.quality.edited)} />
           <Tile label="Items removed per saved attempt" value={one(s.quality.removed)} />
           <Tile label="Items added by hand per saved attempt" value={one(s.quality.added)} />

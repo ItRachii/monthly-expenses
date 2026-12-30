@@ -748,7 +748,7 @@ function ExpenseTableRow({
           </span>
           {mark ? <MarkPill mark={mark} /> : null}
           {row.receiptMerchant && !branch ? (
-            <span className="shrink-0 rounded bg-ink/5 px-1 py-0.5 text-[10px] text-muted" title={`From scanned receipt: ${row.receiptMerchant}`}>
+            <span className="shrink-0 rounded bg-ink/5 px-1 py-0.5 text-2xs text-muted" title={`From scanned receipt: ${row.receiptMerchant}`}>
               <ReceiptIcon className="inline h-3 w-3 align-[-1px]" />
             </span>
           ) : null}
@@ -1003,7 +1003,7 @@ function ReceiptRow({
       </div>
       {inv ? (
         <div className="w-24 shrink-0 text-right">
-          <div className={`truncate text-[11px] ${TONE[inv.tone]}`}>{inv.label}</div>
+          <div className={`truncate text-2xs ${TONE[inv.tone]}`}>{inv.label}</div>
           <div className={`text-sm font-semibold ${TONE[inv.tone]}`}>{formatINR(inv.amount ?? 0)}</div>
         </div>
       ) : null}
@@ -1203,7 +1203,7 @@ function ExpenseRow({
         <div className="shrink-0 text-right">
           <div className="text-sm font-semibold tabular-nums">{formatINR(amount)}</div>
           {inv ? (
-            <div className={`text-[11px] tabular-nums ${TONE[inv.tone]}`}>
+            <div className={`text-2xs tabular-nums ${TONE[inv.tone]}`}>
               {inv.label}
               {inv.amount !== null ? ` ${formatINR(inv.amount)}` : ""}
             </div>
@@ -1232,7 +1232,7 @@ function ExpenseRow({
           {item}
           {receiptMerchant ? (
             <span
-              className="ml-1 rounded bg-ink/5 px-1 py-0.5 text-[10px] text-muted"
+              className="ml-1 rounded bg-ink/5 px-1 py-0.5 text-2xs text-muted"
               title={`From scanned receipt: ${receiptMerchant}`}
             >
               <ReceiptIcon className="inline h-3 w-3 align-[-1px]" />
@@ -1252,7 +1252,7 @@ function ExpenseRow({
       </div>
       {inv ? (
         <div className="w-24 shrink-0 text-right">
-          <div className={`truncate text-[11px] ${TONE[inv.tone]}`}>{inv.label}</div>
+          <div className={`truncate text-2xs ${TONE[inv.tone]}`}>{inv.label}</div>
           <div className={`text-sm font-semibold ${TONE[inv.tone]}`}>
             {formatINR(inv.amount ?? 0)}
           </div>

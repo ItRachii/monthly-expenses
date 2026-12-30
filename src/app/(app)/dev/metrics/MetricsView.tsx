@@ -72,11 +72,11 @@ export function MetricsView({ m, scan }: { m: Metrics; scan: ScanMetrics | null 
         <p className="text-sm text-muted">
           As of {dayLabel(m.today)} (India time). Active means opened the app or did something in it.{" "}
           {m.includesDevelopers ? "Includes developers' own use." : "Developers' own use is left out."}{" "}
-          <Link href={m.includesDevelopers ? "/dev/metrics" : "/dev/metrics?dev=1"} className="text-primary-light hover:underline">
+          <Link href={m.includesDevelopers ? "/dev/metrics" : "/dev/metrics?dev=1"} className="link">
             {m.includesDevelopers ? "Leave developers out" : "Include developers"}
           </Link>
           {" · "}
-          <Link href="/dev/scan" className="text-primary-light hover:underline">Scan inspector</Link>
+          <Link href="/dev/scan" className="link">Scan inspector</Link>
         </p>
       </div>
 
@@ -87,7 +87,7 @@ export function MetricsView({ m, scan }: { m: Metrics; scan: ScanMetrics | null 
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <Tile label="Total users" value={String(m.totalUsers)}>
           <div className="metric-delta">Everyone who ever signed up</div>
         </Tile>
@@ -187,7 +187,7 @@ export function MetricsView({ m, scan }: { m: Metrics; scan: ScanMetrics | null 
       </Section>
 
       <Section title="Groups" note="Groups are how Ledger spreads: one person invites the people they share costs with.">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Tile label="Groups" value={String(g.total)}>
             <div className="metric-delta">{g.shared} shared (2+ members)</div>
           </Tile>
@@ -208,7 +208,7 @@ export function MetricsView({ m, scan }: { m: Metrics; scan: ScanMetrics | null 
       </Section>
 
       <Section title="Expenses added per week" note="Where expenses come from shows which features carry the work.">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <Tile label="Amount added, last 30 days" value={formatINR(m.amountAdded.value)}>
             <Change w={m.amountAdded} period="30 days" money />
           </Tile>

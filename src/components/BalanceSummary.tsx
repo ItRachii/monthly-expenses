@@ -5,23 +5,19 @@ import { formatINR } from "@/lib/format";
 // One look for "where do I stand" everywhere: the home group cards and the
 // group page hero render these same pieces, so the two screens never drift.
 
-/** Headline: You owe / You are owed <amount> overall, or settled up. */
-export function BalanceHeadline({ net }: { net: number }) {
-  if (net > SETTLE_EPS) {
-    return (
-      <span className="text-sm font-medium">
-        You are owed <span className="text-positive">{formatINR(net)}</span> overall
-      </span>
-    );
+/** Headline: You owe / You are owed, then the amount as the figure to read first. */
+export function BalanceHeadline({ net, size = "card" }: { net: number; /** "hero" is the page's one big number. */ size?: "card" | "hero" }) {
+  const figure = size === "hero" ? "display" : "figure";
+  if (Math.abs(net) <= SETTLE_EPS) {
+    return <span className={size === "hero" ? "figure block text-muted" : "block text-sm font-medium text-muted"}>You are settled up</span>;
   }
-  if (net < -SETTLE_EPS) {
-    return (
-      <span className="text-sm font-medium">
-        You owe <span className="text-negative">{formatINR(Math.abs(net))}</span> overall
-      </span>
-    );
-  }
-  return <span className="text-sm font-medium text-muted">You are settled up</span>;
+  const owed = net > 0;
+  return (
+    <span className="block min-w-0">
+      <span className="block text-sm text-muted">{owed ? "You are owed overall" : "You owe overall"}</span>
+      <span className={`${figure} mt-1 block truncate ${owed ? "text-positive" : "text-negative"}`}>{formatINR(Math.abs(net))}</span>
+    </span>
+  );
 }
 
 /** Per-person lines under the headline. Renders nothing when empty. */

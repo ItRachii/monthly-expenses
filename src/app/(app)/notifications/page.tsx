@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/session";
 import { getNotifications } from "@/lib/notifications";
+import { PageHeader } from "@/components/PageHeader";
 import { NotificationList } from "./NotificationList";
 
 // Activity for the signed-in user only; always fresh.
@@ -11,8 +12,12 @@ export default async function NotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <h1>Notifications</h1>
-      <NotificationList notifications={notifications} renderedAt={Date.now()} />
+      <PageHeader title="Notifications" />
+      <div className="page-grid">
+        <div className="page-main">
+          <NotificationList notifications={notifications} renderedAt={Date.now()} />
+        </div>
+      </div>
     </div>
   );
 }

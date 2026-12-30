@@ -11,6 +11,7 @@ import { monthLabel } from "@/lib/format";
 import { loadCardReview } from "@/lib/cardReviewData";
 import { verdictWords } from "@/lib/cardReview";
 import { getIncomeHistory } from "@/lib/income";
+import { PageHeader } from "@/components/PageHeader";
 import { StatementTabs, type StatementTab } from "./StatementTabs";
 import { Spends, type SpendsStatus } from "./Spends";
 import { Emis } from "./Emis";
@@ -111,13 +112,12 @@ export default async function StatementsPage({
   for (const l of lines) if (l.gstPending) gstReasons[l.id] = pendingGstReason({ amount: l.amount, date: new Date(`${l.date}T00:00:00.000Z`) });
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1>Card statements</h1>
+    <div className="space-y-6">
+      <PageHeader title="Card statements">
         <Link href="/statements/import" className="btn-primary">
           Import statement
         </Link>
-      </div>
+      </PageHeader>
       <StatementTabs
         initial={tab}
         defaultTab={defaultTab}

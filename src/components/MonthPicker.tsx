@@ -165,7 +165,7 @@ export function MonthPicker({
   const place = inline ? "mt-2 w-full max-w-xs" : `absolute top-full z-30 mt-1 w-64 ${side}`;
   const yearValue = String(year);
   const footer = allLabel !== undefined || yearChoice;
-  const choice = (on: boolean) => `flex-1 rounded-md px-2 py-1.5 text-sm transition ${on ? "bg-primary font-semibold text-white" : "text-primary hover:bg-ink/5"}`;
+  const choice = (on: boolean) => `flex-1 rounded-md px-2 py-1.5 text-sm transition ${on ? "bg-primary font-semibold text-white" : "text-primary-light hover:bg-ink/5"}`;
 
   return (
     <div ref={wrapRef} className={inline ? "w-full" : "relative inline-block"}>

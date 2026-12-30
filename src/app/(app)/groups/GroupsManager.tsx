@@ -8,6 +8,7 @@ import { ChevronRightIcon, GroupAddIcon, XIcon } from "@/components/Icons";
 import { formatINR } from "@/lib/format";
 import { SETTLE_EPS } from "@/lib/settlementMath";
 import { Modal } from "@/components/Modal";
+import { PageHeader } from "@/components/PageHeader";
 
 
 export interface GroupItem {
@@ -28,27 +29,33 @@ function Position({ net }: { net: number }) {
 
 // The groups list: each row opens the group screen, whose gear holds the
 // settings. Creating a group happens here.
-export function GroupsManager({ groups }: { groups: GroupItem[] }) {
+export function GroupsManager({ groups, children }: { groups: GroupItem[]; /** Shown above the list: pending invites. */ children?: React.ReactNode }) {
   const [showCreate, setShowCreate] = useState(false);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <PageHeader title="Groups">
+        <button type="button" className="btn-primary max-md:hidden" onClick={() => setShowCreate(true)}>
+          Create group
+        </button>
+      </PageHeader>
+      {children}
       {groups.length === 0 ? (
         <div className="alert-info">
-          You are not part of any group yet. Tap the + button to create one, or
+          You are not part of any group yet. Create one to get started, or
           wait for an invite!
         </div>
       ) : (
         // Bottom room so the create button never covers the last row.
-        <div className="space-y-3 pb-20 md:pb-0">
+        <div className="page-grid pb-20 md:pb-0">
           {groups.map((g) => (
             <Link
               key={g.id}
               href={`/g/${encodeURIComponent(g.id)}`}
-              className="card flex items-center gap-3 transition hover:bg-ink/5 active:scale-[0.99]"
+              className="card col-span-full flex min-w-0 items-center gap-3 transition lg:col-span-6 hover:bg-ink/5 active:scale-[0.99]"
             >
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{g.name}</div>
+                <h2 className="subsection-title truncate">{g.name}</h2>
                 <div className="truncate text-sm text-muted">
                   <Position net={g.net} />
                   {g.memberCount > 0 ? <> · {g.memberCount} member{g.memberCount === 1 ? "" : "s"}</> : null}
@@ -66,14 +73,14 @@ export function GroupsManager({ groups }: { groups: GroupItem[] }) {
         </div>
       )}
 
-      {/* Floating button to create a group: the Groups icon with a + badge.
-          Sits above the mobile bottom nav (and bottom-right on desktop). */}
+      {/* Phones: a floating button to create a group, above the bottom nav.
+          Desktop has it in the header. */}
       <button
         type="button"
         onClick={() => setShowCreate(true)}
         aria-label="Create a group"
         title="Create a group"
-        className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 grid h-14 w-14 place-items-center rounded-full border border-ink/15 bg-surface shadow-xl transition hover:bg-ink/5 active:scale-95 md:bottom-6 md:right-6"
+        className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 grid h-14 w-14 place-items-center rounded-full border border-ink/15 bg-surface shadow-xl transition hover:bg-ink/5 active:scale-95 md:hidden"
       >
         <GroupAddIcon className="h-7 w-7 text-primary-light" />
       </button>

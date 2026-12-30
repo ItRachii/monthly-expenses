@@ -10,7 +10,7 @@ export function DateBadge({ iso }: { iso: string }) {
   const [, m, d] = iso.split("-").map(Number);
   return (
     <span className="inline-block w-9 shrink-0 text-center leading-tight">
-      <span aria-hidden className="block text-[10px] uppercase text-muted">
+      <span aria-hidden className="block text-2xs uppercase text-muted">
         {MONTHS[(m ?? 1) - 1]}
       </span>
       <span aria-hidden className="block text-base font-semibold">

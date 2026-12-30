@@ -44,7 +44,7 @@ export function FinanceCard({ f, incomeSet }: { f: MonthView; incomeSet: boolean
   const negative = f.savingsPct !== null && f.savingsPct < 0;
   return (
     <div className="card space-y-3">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="flex flex-wrap gap-x-8 gap-y-3 sm:grid sm:grid-cols-2 sm:gap-4 lg:gap-6">
         <Figure label="Spent">{formatINR(f.spent)}</Figure>
         <Figure label={negative ? "Overspent" : "Savings"}>
           {f.savingsPct === null ? (
@@ -65,7 +65,7 @@ export function FinanceCard({ f, incomeSet }: { f: MonthView; incomeSet: boolean
       ) : null}
       {!incomeSet ? (
         // Highlighted until set: the popup is skippable, this is the way back.
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3">
           <p className="text-sm text-warning">
             Add your monthly income to see what you save each month.
           </p>
@@ -81,8 +81,8 @@ export function FinanceCard({ f, incomeSet }: { f: MonthView; incomeSet: boolean
 function Figure({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="text-xs text-muted">{label}</div>
-      <div className="truncate text-base font-semibold tabular-nums sm:text-lg">{children}</div>
+      <div className="text-sm text-muted">{label}</div>
+      <div className="figure mt-1 truncate sm:text-3xl">{children}</div>
     </div>
   );
 }

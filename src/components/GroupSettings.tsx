@@ -39,7 +39,7 @@ function GroupSettingsBody({ group, contacts }: { group: GroupView; contacts: "g
   // AddPeople keeps its place in the tree while the sections around it come
   // and go, so its contact list and link survive the switch.
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {picking ? null : (
         <>
           {error ? <div className="alert-error">{error}</div> : null}
@@ -54,7 +54,7 @@ function GroupSettingsBody({ group, contacts }: { group: GroupView; contacts: "g
 
           {/* Members */}
           <div>
-            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+            <h3 className="mb-2 eyebrow">
               Members
             </h3>
             <table className="data-table">
@@ -101,7 +101,7 @@ function GroupSettingsBody({ group, contacts }: { group: GroupView; contacts: "g
           {/* Pending invites (admin) */}
           {group.isAdmin && group.pendingInvites.length > 0 ? (
             <div>
-              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+              <h3 className="mb-2 eyebrow">
                 Pending Invites ({group.pendingInvites.length})
               </h3>
               <div className="space-y-1">
@@ -124,7 +124,7 @@ function GroupSettingsBody({ group, contacts }: { group: GroupView; contacts: "g
           {/* Join links that still work (admin) */}
           {group.isAdmin && group.joinLinks.length > 0 ? (
             <div>
-              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+              <h3 className="mb-2 eyebrow">
                 Join Links ({group.joinLinks.length})
               </h3>
               <div className="space-y-1">
@@ -251,7 +251,7 @@ function NameField({
             />
             <button
               type="submit"
-              className="icon-btn text-primary"
+              className="icon-btn text-primary-light"
               disabled={pending}
               aria-label="Save name"
               title="Save"
@@ -311,7 +311,7 @@ function NameHistory({
 }) {
   return (
     <details>
-      <summary className="cursor-pointer select-none text-sm font-semibold uppercase tracking-wide text-muted">
+      <summary className="cursor-pointer select-none eyebrow">
         Name History ({rows.length})
       </summary>
       <table className="data-table mt-2">

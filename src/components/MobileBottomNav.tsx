@@ -35,7 +35,7 @@ export function MobileBottomNav({ statements = false }: { statements?: boolean }
       {items.map((it) => {
         const active = isActive(it.href, pathname);
         const Icon = NAV_ICONS[it.href];
-        const className = `relative flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[10px] transition active:scale-95 ${
+        const className = `relative flex flex-1 flex-col items-center gap-0.5 py-1.5 text-2xs transition active:scale-95 ${
           active ? "font-semibold text-ink" : "text-muted"
         }`;
         const content = (

@@ -108,7 +108,7 @@ function ChartCard({
   return (
     <section className={`card space-y-4 ${className}`}>
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-base font-semibold">{title}</h3>
+        <h3 className="subsection-title">{title}</h3>
         {action}
       </div>
       {children}
@@ -197,6 +197,7 @@ export function StatCard({
   tone,
   money = true,
   unit,
+  lead = false,
 }: {
   title: string;
   value: number;
@@ -209,6 +210,8 @@ export function StatCard({
   money?: boolean;
   /** "percent": the value is a percent; the change is shown in percentage points. */
   unit?: "percent";
+  /** The figure the others explain: two columns wide, in the display size. */
+  lead?: boolean;
 }) {
   const percent = unit === "percent";
   const text = (n: number) => (percent || !money ? String(Math.round(n)) : inr.format(n)).split(".");
@@ -243,10 +246,10 @@ export function StatCard({
   return (
     // Phones fit two per row: tighter padding, smaller figure, and the
     // sparkline goes (the change line below still says which way it moved).
-    <div className="card flex min-w-0 flex-col gap-3 max-sm:gap-2 max-sm:p-4">
+    <div className={`card flex min-w-0 flex-col gap-3 max-sm:gap-2 max-sm:p-4 ${lead ? "col-span-2" : ""}`}>
       <div className="truncate text-sm text-muted max-sm:text-xs">{title}</div>
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 truncate text-2xl font-semibold tabular-nums max-sm:text-lg">
+        <div className={`min-w-0 truncate ${lead ? "display" : "figure max-xl:text-xl max-sm:text-lg"}`}>
           {money && !percent ? "₹" : ""}
           <span ref={wholeRef}>{whole}</span>
           {frac ? (
@@ -256,7 +259,8 @@ export function StatCard({
           ) : null}
           {percent ? "%" : ""}
         </div>
-        <div className="max-sm:hidden">
+        {/* The figure comes first: narrow cards drop the line, not digits. */}
+        <div className={lead ? "max-sm:hidden" : "max-xl:hidden"}>
           <Sparkline values={history} colour={colour === MUTED ? PRIMARY : colour} />
         </div>
       </div>
@@ -677,6 +681,7 @@ export function CategoryDonut({
   selected,
   onSelect,
   onClear,
+  title = "Where it went",
 }: {
   rows: { category: string; amount: number }[];
   palette: Palette;
@@ -684,6 +689,7 @@ export function CategoryDonut({
   onSelect: (category: string) => void;
   /** Clears the selection: a click on the chart that misses every slice. */
   onClear: () => void;
+  title?: string;
 }) {
   const data = useMemo(() => {
     const m = new Map<string, number>();
@@ -708,7 +714,7 @@ export function CategoryDonut({
   const [boxRef, box] = useSize<HTMLDivElement>();
 
   return (
-    <ChartCard title="Where it went">
+    <ChartCard title={title}>
       <div>
         {/* No list beside the ring: a slice's figures show only in its
             callout, outside the ring, clear of the total in the hole. The
@@ -779,7 +785,7 @@ export function CategoryDonut({
           ) : null}
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
             <span className="text-xs text-muted">Total</span>
-            <CountUpINR value={total} className="text-[15px] font-semibold tabular-nums" />
+            <CountUpINR value={total} className="text-base font-semibold tabular-nums" />
           </div>
         </div>
 

@@ -414,7 +414,7 @@ function TenureSetter({ loan, known }: { loan: LoanView; known: boolean }) {
         {known ? " · " : <span className="block text-xs">The statement does not show this loan&rsquo;s length. </span>}
         <button
           type="button"
-          className="text-xs text-primary-light underline"
+          className="text-xs link"
           onClick={() => {
             setError(null);
             setOpen(true);

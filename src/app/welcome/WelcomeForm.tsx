@@ -89,7 +89,7 @@ export function WelcomeForm({ firstName, lastName }: { firstName: string; lastNa
         e.preventDefault();
         next(false);
       }}
-      className="card w-full max-w-md space-y-5"
+      className="card w-full max-w-md space-y-6"
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex gap-1.5" aria-label={`Step ${step + 1} of ${STEPS.length}`} role="img">
@@ -111,7 +111,7 @@ export function WelcomeForm({ firstName, lastName }: { firstName: string; lastNa
       </div>
 
       <div>
-        <h1 className="text-2xl font-semibold">{STEPS[step].title}</h1>
+        <h1>{STEPS[step].title}</h1>
         <p className="mt-1 text-sm text-muted">{STEPS[step].sub}</p>
       </div>
 
